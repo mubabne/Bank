@@ -14,6 +14,7 @@ class DashboardSnapshot {
     this.currentBalance,
     this.balanceCurrency = 'MNT',
     this.lastSyncedAt,
+    this.lastSearchQuery,
   });
 
   final List<BankTransaction> transactions;
@@ -25,6 +26,7 @@ class DashboardSnapshot {
   final double monthSpent;
   final int monthTransactionCount;
   final DateTime? lastSyncedAt;
+  final String? lastSearchQuery;
 }
 
 class TransactionRepository {
@@ -54,11 +56,17 @@ class TransactionRepository {
           .limit(50),
       _client.rpc('get_dashboard_summary'),
       _client.rpc('get_monthly_category_spending'),
+      _client
+          .from('sync_state')
+          .select('search_query')
+          .maybeSingle()
+          .catchError((_) => null),
     ]);
 
     final transactionRows = (results[0] as List).cast<Map<String, dynamic>>();
     final summaryRows = (results[1] as List).cast<Map<String, dynamic>>();
     final categoryRows = (results[2] as List).cast<Map<String, dynamic>>();
+    final syncState = results[3] as Map<String, dynamic>?;
     final summary = summaryRows.isEmpty
         ? const <String, dynamic>{}
         : summaryRows.first;
@@ -78,6 +86,7 @@ class TransactionRepository {
       monthSpent: _asDouble(summary['month_spent']),
       monthTransactionCount: _asInt(summary['month_transaction_count']),
       lastSyncedAt: _asDate(summary['last_synced_at']),
+      lastSearchQuery: syncState?['search_query'] as String?,
     );
   }
 
@@ -87,6 +96,16 @@ class TransactionRepository {
     final gmailEmail = GmailService.instance.account?.email;
 
     try {
+      await _client
+          .from('transactions')
+          .delete()
+          .eq('user_id', user.id)
+          .eq('source', 'gmail')
+          .or(
+            'email_sender.is.null,'
+            'email_sender.not.ilike.*${GmailService.bankSender}*',
+          );
+
       final account = await _client
           .from('accounts')
           .upsert({
@@ -94,7 +113,7 @@ class TransactionRepository {
             'name': 'Gmail imports',
             'bank_name': gmailEmail,
             'currency': result.balanceCurrency,
-            if (result.currentBalance != null)
+            if (result.currentBalance != null || result.isFullScan)
               'current_balance': result.currentBalance,
             'last_synced_at': now.toIso8601String(),
             'updated_at': now.toIso8601String(),
@@ -151,9 +170,7 @@ class TransactionRepository {
         ),
         'updated_at': DateTime.now().toUtc().toIso8601String(),
       });
-    } catch (_) {
-      // Preserve the original persistence error.
-    }
+    } catch (_) {}
   }
 
   static double _asDouble(dynamic value) {

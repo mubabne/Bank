@@ -82,7 +82,7 @@ class BankTransaction {
 String formatMoney(num amount, {String currency = 'MNT', String sign = ''}) {
   final absolute = amount.abs().toDouble();
   final hasFraction = (absolute - absolute.roundToDouble()).abs() > 0.0001;
-  final decimals = currency == 'MNT' && !hasFraction ? 0 : 2;
+  final decimals = hasFraction ? 2 : 0;
   final fixed = absolute.toStringAsFixed(decimals);
   final pieces = fixed.split('.');
   final digits = pieces.first;
@@ -91,11 +91,5 @@ String formatMoney(num amount, {String currency = 'MNT', String sign = ''}) {
     (_) => ',',
   );
   final value = pieces.length == 2 ? '$grouped.${pieces[1]}' : grouped;
-  final symbol = switch (currency.toUpperCase()) {
-    'MNT' => '₮',
-    'USD' => r'$',
-    'EUR' => '€',
-    _ => '${currency.toUpperCase()} ',
-  };
-  return '$sign$symbol$value';
+  return '$sign₮$value';
 }

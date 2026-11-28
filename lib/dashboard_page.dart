@@ -60,13 +60,14 @@ class _DashboardPageState extends State<DashboardPage> {
       }
 
       final lastSync = _snapshot?.lastSyncedAt;
-      final overlapSeconds = lastSync == null
+      final usedBankQuery =
+          _snapshot?.lastSearchQuery?.contains(GmailService.bankSender) ??
+          false;
+      final overlapSeconds = lastSync == null || !usedBankQuery
           ? null
           : lastSync.toUtc().millisecondsSinceEpoch ~/ 1000 - 86400;
       final result = await GmailService.instance.syncBankTransactions(
-        query: overlapSeconds == null
-            ? 'newer_than:90d {transaction payment purchase deposit transfer debit credit balance гүйлгээ үлдэгдэл}'
-            : 'after:$overlapSeconds {transaction payment purchase deposit transfer debit credit balance гүйлгээ үлдэгдэл}',
+        query: GmailService.bankQuery(afterSeconds: overlapSeconds),
       );
       await _repository.saveGmailSync(result);
       final refreshed = await _repository.loadDashboard();

@@ -58,8 +58,6 @@ class _AuthGate extends StatelessWidget {
   }
 }
 
-// You technically don't need this anymore,
-// but keep it if other files currently reference MyApp.
 class MyApp extends BankMailApp {
   const MyApp({super.key});
 }

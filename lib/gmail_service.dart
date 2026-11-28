@@ -9,8 +9,6 @@ import 'bank_transaction.dart';
 
 const gmailReadonlyScope = 'https://www.googleapis.com/auth/gmail.readonly';
 
-/// This OAuth client ID is public configuration, not a client secret. Override it
-/// for another Google Cloud project with `--dart-define=GOOGLE_WEB_CLIENT_ID=...`.
 const googleOAuthWebClientId = String.fromEnvironment(
   'GOOGLE_WEB_CLIENT_ID',
   defaultValue:
@@ -31,6 +29,8 @@ class GmailSyncResult {
   final String searchQuery;
   final double? currentBalance;
   final String balanceCurrency;
+
+  bool get isFullScan => searchQuery.contains('newer_than:');
 }
 
 class GmailService {
@@ -81,10 +81,14 @@ class GmailService {
     if (shouldDisconnect) await _signIn.disconnect();
   }
 
-  Future<GmailSyncResult> syncBankTransactions({
-    String query =
-        'newer_than:90d {transaction payment purchase deposit transfer debit credit balance гүйлгээ үлдэгдэл}',
-  }) async {
+  static const bankSender = 'alert@golomtbank.com';
+
+  static String bankQuery({int? afterSeconds}) => afterSeconds == null
+      ? 'from:$bankSender newer_than:90d'
+      : 'from:$bankSender after:$afterSeconds';
+
+  Future<GmailSyncResult> syncBankTransactions({String? query}) async {
+    query ??= bankQuery();
     final api = _gmailApi;
     if (api == null) {
       throw const GmailSetupException(
@@ -92,16 +96,20 @@ class GmailService {
       );
     }
 
-    final response = await api.users.messages.list(
-      'me',
-      q: query,
-      maxResults: 75,
-    );
-    final messageRefs = response.messages ?? const <Message>[];
+    final messageRefs = <Message>[];
+    String? pageToken;
+    do {
+      final response = await api.users.messages.list(
+        'me',
+        q: query,
+        maxResults: 100,
+        pageToken: pageToken,
+      );
+      messageRefs.addAll(response.messages ?? const <Message>[]);
+      pageToken = response.nextPageToken;
+    } while (pageToken != null && messageRefs.length < 500);
     final parsedMessages = <_ParsedBankMessage>[];
 
-    // Gmail's API is network-bound. Small concurrent batches are substantially
-    // faster than fetching every message sequentially without flooding the API.
     for (var start = 0; start < messageRefs.length; start += 10) {
       final end = (start + 10).clamp(0, messageRefs.length);
       final batch = messageRefs.sublist(start, end);
@@ -140,7 +148,7 @@ class GmailService {
       messagesScanned: messageRefs.length,
       searchQuery: query,
       currentBalance: latestBalance?.balance,
-      balanceCurrency: latestBalance?.balanceCurrency ?? 'MNT',
+      balanceCurrency: 'MNT',
     );
   }
 
@@ -165,27 +173,28 @@ class GmailService {
     final date = timestamp == null
         ? DateTime.now()
         : DateTime.fromMillisecondsSinceEpoch(timestamp);
-    final balance = _findBalance(searchable);
-    final money = _findTransactionMoney(searchable);
+    if (!sender.toLowerCase().contains(bankSender)) {
+      return _ParsedBankMessage(observedAt: date);
+    }
 
-    if (money == null) {
-      return _ParsedBankMessage(
-        balance: balance?.$1,
-        balanceCurrency: balance?.$2 ?? 'MNT',
-        observedAt: date,
-      );
+    final balance = _findBalance(searchable);
+    final parsed = _findGolomtTransaction(searchable);
+
+    if (parsed == null) {
+      return _ParsedBankMessage(balance: balance, observedAt: date);
     }
 
     final lower = searchable.toLowerCase();
-    final income = _isIncome(lower);
+    final income = parsed.$2;
     final transaction = BankTransaction(
       gmailMessageId: message.id ?? '${date.microsecondsSinceEpoch}',
-      title: subject.isEmpty ? _cleanSender(sender) : subject.trim(),
+      title: _findDescription(searchable) ??
+          (subject.isEmpty ? 'Golomt Bank' : subject.trim()),
       description: _cleanSender(sender),
-      category: _categoryFor(lower),
+      category: income ? 'Income' : _categoryFor(lower),
       date: date,
-      amount: income ? money.$1.abs() : -money.$1.abs(),
-      currency: money.$2,
+      amount: income ? parsed.$1 : -parsed.$1,
+      currency: 'MNT',
       emailSubject: subject.isEmpty ? null : subject,
       emailSender: sender.isEmpty ? null : sender,
       emailSnippet: snippet.isEmpty ? null : snippet,
@@ -193,52 +202,42 @@ class GmailService {
 
     return _ParsedBankMessage(
       transaction: transaction,
-      balance: balance?.$1,
-      balanceCurrency: balance?.$2 ?? 'MNT',
+      balance: balance,
       observedAt: date,
     );
   }
 
-  static (double, String)? _findTransactionMoney(String text) {
-    RegExpMatch? bestMatch;
-    var bestScore = -1000;
+  static (double, bool)? _findGolomtTransaction(String text) {
+    final match = _transactionAmountPattern.firstMatch(text);
+    if (match == null) return null;
+    final amount = _parseMoney(match.group(2));
+    if (amount == null || amount == 0) return null;
 
-    for (final match in _moneyPattern.allMatches(text)) {
-      final start = (match.start - 55).clamp(0, text.length);
-      final end = (match.end + 35).clamp(0, text.length);
-      final context = text.substring(start, end).toLowerCase();
-      final prefixStart = (match.start - 32).clamp(0, text.length);
-      final prefix = text.substring(prefixStart, match.start).toLowerCase();
-      var score = 0;
-      if (_transactionWords.any(context.contains)) score += 5;
-      if (_amountWords.any(context.contains)) score += 4;
-      if (_balanceWords.any(prefix.contains)) score -= 10;
-      if (match.group(1) != null || match.group(4) != null) score += 1;
-      if (score > bestScore) {
-        bestScore = score;
-        bestMatch = match;
-      }
+    final lower = text.toLowerCase();
+    final bool income;
+    if (lower.contains('has been credited')) {
+      income = true;
+    } else if (lower.contains('has been debited')) {
+      income = false;
+    } else if (match.group(1) == '+') {
+      income = true;
+    } else if (match.group(1) == '-') {
+      income = false;
+    } else {
+      return null;
     }
-    if (bestMatch == null || bestScore < 0) return null;
-    final raw = bestMatch.group(2) ?? bestMatch.group(3);
-    final amount = _parseMoney(raw);
-    if (amount == null) return null;
-    return (amount, _currencyFrom(bestMatch.group(0) ?? ''));
+    return (amount.abs(), income);
   }
 
-  static (double, String)? _findBalance(String text) {
-    for (final keyword in _balanceKeywordPattern.allMatches(text)) {
-      final end = (keyword.end + 90).clamp(0, text.length);
-      final match = _moneyPattern.firstMatch(
-        text.substring(keyword.start, end),
-      );
-      if (match == null) continue;
-      final amount = _parseMoney(match.group(2) ?? match.group(3));
-      if (amount != null) {
-        return (amount, _currencyFrom(match.group(0) ?? ''));
-      }
-    }
-    return null;
+  static double? _findBalance(String text) {
+    final match = _balancePattern.firstMatch(text);
+    return match == null ? null : _parseMoney(match.group(1));
+  }
+
+  static String? _findDescription(String text) {
+    final match = _descriptionPattern.firstMatch(text);
+    final value = match?.group(1)?.trim();
+    return value == null || value.isEmpty ? null : value;
   }
 
   static String _header(Message message, String name) {
@@ -265,9 +264,7 @@ class GmailService {
           return decoded.replaceAll(RegExp('<[^>]*>'), ' ');
         }
         return decoded;
-      } on FormatException {
-        // Fall through to multipart children when the body is not decodable.
-      }
+      } on FormatException catch (_) {}
     }
     return (part.parts ?? const <MessagePart>[])
         .map(_messageText)
@@ -297,18 +294,6 @@ class GmailService {
     return double.tryParse(cleaned);
   }
 
-  static String _currencyFrom(String raw) {
-    final upper = raw.toUpperCase();
-    if (upper.contains('MNT') ||
-        raw.contains('₮') ||
-        upper.contains('ТӨГРӨГ')) {
-      return 'MNT';
-    }
-    if (upper.contains('EUR') || raw.contains('€')) return 'EUR';
-    if (upper.contains('USD') || raw.contains(r'$')) return 'USD';
-    return 'MNT';
-  }
-
   static String _cleanSender(String sender) {
     final angle = sender.indexOf('<');
     return (angle == -1 ? sender : sender.substring(0, angle))
@@ -317,7 +302,6 @@ class GmailService {
   }
 
   static String _categoryFor(String text) {
-    if (_incomeWords.any(text.contains)) return 'Income';
     if (RegExp(
       r'coffee|cafe|restaurant|food|dining|кофе|ресторан|хоол',
     ).hasMatch(text)) {
@@ -337,58 +321,18 @@ class GmailService {
     return 'Bank activity';
   }
 
-  static bool _isIncome(String text) {
-    final income = _incomeWords.any(text.contains);
-    final expense = _expenseWords.any(text.contains);
-    return income && !expense;
-  }
-
-  static final _moneyPattern = RegExp(
-    r'(?:(USD|MNT|EUR|\$|₮|€|төгрөг)\s*([+-]?[0-9][0-9,.\s]*[0-9]|[+-]?[0-9]+)|([+-]?[0-9][0-9,.\s]*[0-9]|[+-]?[0-9]+)\s*(USD|MNT|EUR|₮|€|төгрөг))',
+  static final _transactionAmountPattern = RegExp(
+    r'transaction\s+amount[^0-9+\-\n]{0,20}([+-])?\s*([0-9][0-9,]*(?:\.[0-9]{1,2})?)',
     caseSensitive: false,
   );
-  static final _balanceKeywordPattern = RegExp(
-    r'available\s+balance|current\s+balance|balance|үлдэгдэл',
+  static final _balancePattern = RegExp(
+    r'(?:available\s+balance|current\s+balance|balance|үлдэгдэл)[^0-9+\-\n]{0,20}([+-]?[0-9][0-9,]*(?:\.[0-9]{1,2})?)',
     caseSensitive: false,
   );
-  static const _balanceWords = <String>[
-    'available balance',
-    'current balance',
-    'balance',
-    'үлдэгдэл',
-  ];
-  static const _transactionWords = <String>[
-    'transaction',
-    'payment',
-    'purchase',
-    'transfer',
-    'debit',
-    'credit',
-    'deposit',
-    'гүйлгээ',
-    'зарлага',
-    'орлого',
-  ];
-  static const _amountWords = <String>['amount', 'total', 'дүн', 'мөнгөн дүн'];
-  static const _incomeWords = <String>[
-    'credited',
-    'credit transaction',
-    'deposit',
-    'received',
-    'salary',
-    'income',
-    'орлого',
-    'дансанд орсон',
-  ];
-  static const _expenseWords = <String>[
-    'debited',
-    'debit transaction',
-    'purchase',
-    'payment',
-    'spent',
-    'зарлага',
-    'хасагдлаа',
-  ];
+  static final _descriptionPattern = RegExp(
+    r'(?:transaction\s+)?(?:description|remarks?|гүйлгээний\s+утга)\s*:\s*([^\n]{1,80}?)(?=\s{2,}|\n|$|\s+[A-Z][a-z]+(?:\s+[a-z]+)?\s*:)',
+    caseSensitive: false,
+  );
 }
 
 class GmailSetupException implements Exception {
@@ -404,12 +348,10 @@ class _ParsedBankMessage {
   const _ParsedBankMessage({
     this.transaction,
     this.balance,
-    this.balanceCurrency = 'MNT',
     required this.observedAt,
   });
 
   final BankTransaction? transaction;
   final double? balance;
-  final String balanceCurrency;
   final DateTime observedAt;
 }

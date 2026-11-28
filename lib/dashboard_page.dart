@@ -43,7 +43,8 @@ class _DashboardPageState extends State<DashboardPage> {
       final snapshot = await _repository.loadDashboard();
       if (!mounted) return;
       setState(() => _snapshot = snapshot);
-    } catch (error) {
+    } catch (error, stack) {
+      debugPrint('loadDashboard failed: $error\n$stack');
       if (!mounted) return;
       setState(() => _loadError = _friendlyError(error));
     } finally {
@@ -80,11 +81,15 @@ class _DashboardPageState extends State<DashboardPage> {
           ),
         ),
       );
-    } catch (error) {
+    } catch (error, stack) {
+      debugPrint('Gmail sync failed: $error\n$stack');
       if (!mounted) return;
+      final message = GmailService.isRateLimitError(error)
+          ? 'Gmail is limiting requests right now. Wait a minute, then sync again.'
+          : 'Gmail sync failed: $error';
       ScaffoldMessenger.of(
         context,
-      ).showSnackBar(SnackBar(content: Text('Gmail sync failed: $error')));
+      ).showSnackBar(SnackBar(content: Text(message)));
     } finally {
       if (mounted) setState(() => _syncing = false);
     }
@@ -390,14 +395,7 @@ class _InsightsPage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final now = DateTime.now();
-    final monthTransactions = snapshot.transactions.where((transaction) {
-      final date = transaction.date.toLocal();
-      return date.year == now.year && date.month == now.month;
-    });
-    final income = monthTransactions
-        .where((transaction) => transaction.isIncome)
-        .fold<double>(0, (sum, transaction) => sum + transaction.amount);
+    final income = snapshot.monthIncome;
     final sortedCategories = snapshot.categorySpending.entries.toList()
       ..sort((a, b) => b.value.compareTo(a.value));
     final topCategory = sortedCategories.isEmpty
@@ -1043,6 +1041,19 @@ class _DashboardGrid extends StatelessWidget {
         ),
         transactionCount: snapshot.monthTransactionCount,
       ),
+      _IncomeCard(
+        monthAmount: formatMoney(
+          snapshot.monthIncome,
+          currency: snapshot.balanceCurrency,
+          sign: snapshot.monthIncome == 0 ? '' : '+',
+        ),
+        todayAmount: formatMoney(
+          snapshot.todayIncome,
+          currency: snapshot.balanceCurrency,
+          sign: snapshot.todayIncome == 0 ? '' : '+',
+        ),
+        depositCount: snapshot.monthIncomeCount,
+      ),
     ];
 
     if (desktop) {
@@ -1054,27 +1065,36 @@ class _DashboardGrid extends StatelessWidget {
           Expanded(flex: 7, child: cards[1]),
           const SizedBox(width: 16),
           Expanded(flex: 7, child: cards[2]),
+          const SizedBox(width: 16),
+          Expanded(flex: 7, child: cards[3]),
+        ],
+      );
+    }
+
+    if (MediaQuery.sizeOf(context).width >= 610) {
+      return Column(
+        children: [
+          cards[0],
+          const SizedBox(height: 14),
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Expanded(child: cards[1]),
+              const SizedBox(width: 14),
+              Expanded(child: cards[2]),
+              const SizedBox(width: 14),
+              Expanded(child: cards[3]),
+            ],
+          ),
         ],
       );
     }
 
     return Column(
       children: [
-        cards[0],
-        const SizedBox(height: 14),
-        Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Expanded(child: cards[1]),
-            if (MediaQuery.sizeOf(context).width >= 610) ...[
-              const SizedBox(width: 14),
-              Expanded(child: cards[2]),
-            ],
-          ],
-        ),
-        if (MediaQuery.sizeOf(context).width < 610) ...[
-          const SizedBox(height: 14),
-          cards[2],
+        for (var i = 0; i < cards.length; i++) ...[
+          if (i > 0) const SizedBox(height: 14),
+          cards[i],
         ],
       ],
     );
@@ -1250,6 +1270,49 @@ class _MonthCard extends StatelessWidget {
           ),
           const SizedBox(height: 18),
           const _TinyProgress(value: 1, color: AppColors.primary),
+        ],
+      ),
+    );
+  }
+}
+
+class _IncomeCard extends StatelessWidget {
+  const _IncomeCard({
+    required this.monthAmount,
+    required this.todayAmount,
+    required this.depositCount,
+  });
+
+  final String monthAmount;
+  final String todayAmount;
+  final int depositCount;
+
+  @override
+  Widget build(BuildContext context) {
+    return _CardShell(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const _CardLabel(
+            icon: Icons.south_west_rounded,
+            label: 'INCOME THIS MONTH',
+          ),
+          const SizedBox(height: 20),
+          Text(
+            monthAmount,
+            style: const TextStyle(
+              color: AppColors.primary,
+              fontSize: 27,
+              fontWeight: FontWeight.w800,
+              letterSpacing: -0.8,
+            ),
+          ),
+          const SizedBox(height: 8),
+          Text(
+            '$depositCount ${depositCount == 1 ? 'deposit' : 'deposits'} · '
+            'today $todayAmount',
+            style: const TextStyle(color: AppColors.muted, fontSize: 13),
+          ),
         ],
       ),
     );

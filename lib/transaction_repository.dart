@@ -11,6 +11,9 @@ class DashboardSnapshot {
     required this.todayTransactionCount,
     required this.monthSpent,
     required this.monthTransactionCount,
+    this.todayIncome = 0,
+    this.monthIncome = 0,
+    this.monthIncomeCount = 0,
     this.currentBalance,
     this.balanceCurrency = 'MNT',
     this.lastSyncedAt,
@@ -25,6 +28,9 @@ class DashboardSnapshot {
   final int todayTransactionCount;
   final double monthSpent;
   final int monthTransactionCount;
+  final double todayIncome;
+  final double monthIncome;
+  final int monthIncomeCount;
   final DateTime? lastSyncedAt;
   final String? lastSearchQuery;
 }
@@ -44,7 +50,10 @@ class TransactionRepository {
   }
 
   Future<DashboardSnapshot> loadDashboard() async {
-    _requiredUser;
+    final user = _requiredUser;
+    final now = DateTime.now();
+    final monthStart = DateTime(now.year, now.month);
+    final todayStart = DateTime(now.year, now.month, now.day);
     final results = await Future.wait<dynamic>([
       _client
           .from('transactions')
@@ -61,7 +70,24 @@ class TransactionRepository {
           .select('search_query')
           .maybeSingle()
           .catchError((_) => null),
+      // Every income transaction this month, not just the 50 most recent rows.
+      _client
+          .from('transactions')
+          .select('amount,transacted_at')
+          .eq('user_id', user.id)
+          .gt('amount', 0)
+          .gte('transacted_at', monthStart.toUtc().toIso8601String()),
     ]);
+
+    final incomeRows = (results[4] as List).cast<Map<String, dynamic>>();
+    var monthIncome = 0.0;
+    var todayIncome = 0.0;
+    for (final row in incomeRows) {
+      final amount = _asDouble(row['amount']);
+      monthIncome += amount;
+      final date = _asDate(row['transacted_at'])?.toLocal();
+      if (date != null && !date.isBefore(todayStart)) todayIncome += amount;
+    }
 
     final transactionRows = (results[0] as List).cast<Map<String, dynamic>>();
     final summaryRows = (results[1] as List).cast<Map<String, dynamic>>();
@@ -85,6 +111,9 @@ class TransactionRepository {
       todayTransactionCount: _asInt(summary['today_transaction_count']),
       monthSpent: _asDouble(summary['month_spent']),
       monthTransactionCount: _asInt(summary['month_transaction_count']),
+      todayIncome: todayIncome,
+      monthIncome: monthIncome,
+      monthIncomeCount: incomeRows.length,
       lastSyncedAt: _asDate(summary['last_synced_at']),
       lastSearchQuery: syncState?['search_query'] as String?,
     );

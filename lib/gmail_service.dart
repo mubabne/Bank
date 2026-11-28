@@ -96,22 +96,26 @@ class GmailService {
       );
     }
 
+    // One search call (Gmail allows up to 500 results per page): searches
+    // count against the per-user "Total Query Cost" quota.
     final messageRefs = <Message>[];
     String? pageToken;
     do {
-      final response = await api.users.messages.list(
-        'me',
-        q: query,
-        maxResults: 100,
-        pageToken: pageToken,
+      final response = await _withRateLimitRetry(
+        () => api.users.messages.list(
+          'me',
+          q: query,
+          maxResults: _maxMessages,
+          pageToken: pageToken,
+        ),
       );
       messageRefs.addAll(response.messages ?? const <Message>[]);
       pageToken = response.nextPageToken;
-    } while (pageToken != null && messageRefs.length < 500);
+    } while (pageToken != null && messageRefs.length < _maxMessages);
     final parsedMessages = <_ParsedBankMessage>[];
 
-    for (var start = 0; start < messageRefs.length; start += 10) {
-      final end = (start + 10).clamp(0, messageRefs.length);
+    for (var start = 0; start < messageRefs.length; start += _fetchBatchSize) {
+      final end = (start + _fetchBatchSize).clamp(0, messageRefs.length);
       final batch = messageRefs.sublist(start, end);
       final parsedBatch = await Future.wait(
         batch.map((messageRef) async {
@@ -121,15 +125,16 @@ class GmailService {
               observedAt: DateTime.fromMillisecondsSinceEpoch(0),
             );
           }
-          final message = await api.users.messages.get(
-            'me',
-            id,
-            format: 'full',
+          final message = await _withRateLimitRetry(
+            () => api.users.messages.get('me', id, format: 'full'),
           );
           return _parseMessage(message);
         }),
       );
       parsedMessages.addAll(parsedBatch);
+      if (end < messageRefs.length) {
+        await Future<void>.delayed(_batchPause);
+      }
     }
 
     final transactions =
@@ -150,6 +155,34 @@ class GmailService {
       currentBalance: latestBalance?.balance,
       balanceCurrency: 'MNT',
     );
+  }
+
+  static const _maxMessages = 500;
+  static const _fetchBatchSize = 5;
+  static const _batchPause = Duration(milliseconds: 250);
+  static const _maxRetries = 4;
+
+  static bool isRateLimitError(Object error) {
+    if (error is! DetailedApiRequestError) return false;
+    if (error.status == 429) return true;
+    if (error.status != 403) return false;
+    final message = error.message?.toLowerCase() ?? '';
+    return message.contains('quota') || message.contains('rate limit');
+  }
+
+  /// Retries Gmail calls rejected for rate/quota limits with exponential
+  /// backoff (2s, 4s, 8s, 16s) before giving up.
+  static Future<T> _withRateLimitRetry<T>(Future<T> Function() call) async {
+    for (var attempt = 0; ; attempt++) {
+      try {
+        return await call();
+      } catch (error) {
+        if (!isRateLimitError(error) || attempt >= _maxRetries) rethrow;
+        final delay = Duration(seconds: 2 << attempt);
+        debugPrint('Gmail rate limited; retrying in ${delay.inSeconds}s');
+        await Future<void>.delayed(delay);
+      }
+    }
   }
 
   Future<void> _ensureInitialized() async {

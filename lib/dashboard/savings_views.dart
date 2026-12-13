@@ -11,7 +11,8 @@ String _formatPercent(double value) => value == value.roundToDouble()
     : value.toStringAsFixed(1);
 
 (String, String) _savingsSummary(
-  SavingsAccount account, {
+  SavingsAccount account,
+  AppStrings s, {
   required double averageMonthlyIncome,
   required DateTime now,
 }) {
@@ -22,22 +23,24 @@ String _formatPercent(double value) => value == value.roundToDouble()
       averageMonthlyIncome: averageMonthlyIncome,
     );
     final saved = account.savedInMonth(now);
-    final goalLine = 'Save $percent% of income every month';
+    final goalLine = s.percentGoalLine(percent);
     final progressLine = target == null
-        ? 'Sync your income to set this month’s target'
+        ? s.syncIncomeForTarget
         : saved >= target
-        ? 'Monthly target reached · '
-              '${formatMoney(saved, currency: currency)} this month'
-        : '${_signedMoney(saved, currency)} of '
-              '${formatMoney(target, currency: currency)} this month';
+        ? s.monthlyTargetReached(formatMoney(saved, currency: currency))
+        : s.savedOfTarget(
+            _signedMoney(saved, currency),
+            formatMoney(target, currency: currency),
+          );
     return (goalLine, progressLine);
   }
 
   final goal = account.goalAmount ?? 0;
   final date = account.targetDate;
-  final goalLine =
-      'Goal ${formatMoney(goal, currency: currency)}'
-      '${date == null ? '' : ' by ${_formatDate(date)}'}';
+  final goalLine = s.amountGoalLine(
+    formatMoney(goal, currency: currency),
+    date == null ? null : _formatDate(date),
+  );
   final progress = account.progress(
     averageMonthlyIncome: averageMonthlyIncome,
     now: now,
@@ -46,15 +49,15 @@ String _formatPercent(double value) => value == value.roundToDouble()
   final needed = account.neededPerMonth(now);
   final String progressLine;
   if (account.balance >= goal && goal > 0) {
-    progressLine = 'Goal reached';
+    progressLine = s.goalReached;
   } else if (account.isTargetDatePassed(now)) {
-    progressLine = '$percent% reached · target date passed';
+    progressLine = '${s.percentReached(percent)} · ${s.targetDatePassed}';
   } else if (needed != null && needed > 0) {
     progressLine =
-        '$percent% reached · save '
-        '${formatMoney(needed, currency: currency)}/month';
+        '${s.percentReached(percent)} · '
+        '${s.savePerMonth(formatMoney(needed, currency: currency))}';
   } else {
-    progressLine = '$percent% reached';
+    progressLine = s.percentReached(percent);
   }
   return (goalLine, progressLine);
 }
@@ -92,13 +95,18 @@ class _SavingsSection extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final s = AppStrings.of(context);
     final accounts = snapshot.savingsAccounts;
     final now = DateTime.now();
     final subtitle = accounts.isEmpty
-        ? 'Set a goal and track your progress.'
-        : '${formatMoney(snapshot.savingsTotal, currency: snapshot.balanceCurrency)} '
-              'saved in ${accounts.length} '
-              '${accounts.length == 1 ? 'account' : 'accounts'}';
+        ? s.setGoalAndTrack
+        : s.savedInAccounts(
+            formatMoney(
+              snapshot.savingsTotal,
+              currency: snapshot.balanceCurrency,
+            ),
+            accounts.length,
+          );
     return _CardShell(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -110,7 +118,7 @@ class _SavingsSection extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      'Savings accounts',
+                      s.savingsAccounts,
                       style: Theme.of(context).textTheme.titleLarge,
                     ),
                     const SizedBox(height: 4),
@@ -130,7 +138,7 @@ class _SavingsSection extends StatelessWidget {
                   ),
                   onPressed: () => _create(context),
                   icon: const Icon(Icons.add_rounded, size: 19),
-                  label: const Text('New'),
+                  label: Text(s.newButton),
                 ),
             ],
           ),
@@ -138,12 +146,8 @@ class _SavingsSection extends StatelessWidget {
           if (snapshot.savingsSetupNeeded)
             _NoteBox(
               icon: Icons.build_circle_outlined,
-              text:
-                  'Savings needs a one-time database update. In Supabase, open '
-                  'SQL Editor and run '
-                  'supabase/migrations/20261213_savings_accounts.sql, '
-                  'then tap Check again.',
-              actionLabel: 'Check again',
+              text: s.savingsSetupNeeded,
+              actionLabel: s.checkAgain,
               onAction: onChanged,
             )
           else if (snapshot.savingsError != null)
@@ -151,16 +155,15 @@ class _SavingsSection extends StatelessWidget {
               icon: Icons.cloud_off_outlined,
               text: snapshot.savingsError!,
               color: AppColors.coral,
-              actionLabel: 'Try again',
+              actionLabel: s.tryAgain,
               onAction: onChanged,
             )
           else if (accounts.isEmpty)
-            const Padding(
-              padding: EdgeInsets.symmetric(vertical: 12),
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 12),
               child: Text(
-                'No savings accounts yet. Create one with a target amount '
-                'or a percentage of your income.',
-                style: TextStyle(color: AppColors.muted),
+                s.noSavingsYet,
+                style: const TextStyle(color: AppColors.muted),
               ),
             )
           else
@@ -168,6 +171,7 @@ class _SavingsSection extends StatelessWidget {
               final account = entry.$2;
               final (goalLine, progressLine) = _savingsSummary(
                 account,
+                s,
                 averageMonthlyIncome: _averageIncome,
                 now: now,
               );
@@ -383,16 +387,20 @@ class _CreateSavingsPageState extends State<_CreateSavingsPage> {
   String? _validateGoal(String? value) {
     final number = _parseAmount(value ?? '');
     if (number == null || number <= 0) {
-      return _isPercent ? 'Enter a percentage' : 'Enter a target amount';
+      return _isPercent
+          ? AppStrings.of(context).enterPercentage
+          : AppStrings.of(context).enterTargetAmount;
     }
-    if (_isPercent && number > 100) return 'Use a number from 1 to 100';
+    if (_isPercent && number > 100) return AppStrings.of(context).percentRange;
     return null;
   }
 
   String? _validateStart(String? value) {
     if (value == null || value.trim().isEmpty) return null;
     final number = _parseAmount(value);
-    if (number == null || number < 0) return 'Enter an amount, or leave empty';
+    if (number == null || number < 0) {
+      return AppStrings.of(context).enterAmountOrEmpty;
+    }
     return null;
   }
 
@@ -403,13 +411,14 @@ class _CreateSavingsPageState extends State<_CreateSavingsPage> {
       initialDate: _targetDate ?? today.add(const Duration(days: 180)),
       firstDate: today.add(const Duration(days: 1)),
       lastDate: today.add(const Duration(days: 3650)),
-      helpText: 'Reach the goal by',
+      helpText: AppStrings.of(context).reachGoalBy,
     );
     if (picked != null && mounted) setState(() => _targetDate = picked);
   }
 
   Future<void> _submit() async {
     if (_saving || !(_formKey.currentState?.validate() ?? false)) return;
+    final s = AppStrings.of(context);
     final goal = _parseAmount(_goalController.text)!;
     final start = _parseAmount(_startController.text) ?? 0;
     setState(() {
@@ -432,10 +441,10 @@ class _CreateSavingsPageState extends State<_CreateSavingsPage> {
       if (!mounted) return;
       setState(
         () => _error = SavingsRepository.isMissingTables(error)
-            ? 'Run the savings database update in Supabase first.'
+            ? s.runSavingsUpdateFirst
             : error is PostgrestException
             ? error.message
-            : 'Could not create the savings account. Please try again.',
+            : s.couldNotCreateSavings,
       );
     } finally {
       if (mounted) setState(() => _saving = false);
@@ -445,14 +454,13 @@ class _CreateSavingsPageState extends State<_CreateSavingsPage> {
   @override
   Widget build(BuildContext context) {
     final income = widget.averageMonthlyIncome;
+    final s = AppStrings.of(context);
     final percentHelp = income > 0
-        ? 'Each month Mailance checks what you add against this share of '
-              'your average income (${formatMoney(income)}/month).'
-        : 'Each month Mailance checks what you add against this share of '
-              'your income, once income shows up in your synced emails.';
+        ? s.percentHelpWithIncome(formatMoney(income))
+        : s.percentHelpNoIncome;
     return Scaffold(
       appBar: AppBar(
-        title: const Text('New savings account'),
+        title: Text(s.newSavingsAccount),
         backgroundColor: AppColors.canvas,
         surfaceTintColor: Colors.transparent,
       ),
@@ -476,33 +484,33 @@ class _CreateSavingsPageState extends State<_CreateSavingsPage> {
                             controller: _nameController,
                             maxLength: 60,
                             textCapitalization: TextCapitalization.sentences,
-                            decoration: const InputDecoration(
-                              labelText: 'Name',
-                              hintText: 'Emergency fund, new laptop…',
+                            decoration: InputDecoration(
+                              labelText: s.name,
+                              hintText: s.savingsNameHint,
                             ),
                             validator: (value) =>
                                 (value == null || value.trim().isEmpty)
-                                ? 'Give it a name'
+                                ? s.giveItAName
                                 : null,
                           ),
                           const SizedBox(height: 12),
                           Text(
-                            'Goal',
+                            s.goal,
                             style: Theme.of(context).textTheme.titleMedium,
                           ),
                           const SizedBox(height: 10),
                           SegmentedButton<SavingsGoalType>(
                             showSelectedIcon: false,
-                            segments: const [
+                            segments: [
                               ButtonSegment(
                                 value: SavingsGoalType.amount,
-                                icon: Icon(Icons.flag_outlined),
-                                label: Text('Target amount'),
+                                icon: const Icon(Icons.flag_outlined),
+                                label: Text(s.targetAmount),
                               ),
                               ButtonSegment(
                                 value: SavingsGoalType.percent,
-                                icon: Icon(Icons.percent_rounded),
-                                label: Text('% of income'),
+                                icon: const Icon(Icons.percent_rounded),
+                                label: Text(s.percentOfIncomeShort),
                               ),
                             ],
                             selected: {_goalType},
@@ -520,8 +528,8 @@ class _CreateSavingsPageState extends State<_CreateSavingsPage> {
                             ),
                             decoration: InputDecoration(
                               labelText: _isPercent
-                                  ? 'Percent of monthly income'
-                                  : 'Target amount',
+                                  ? s.percentOfMonthlyIncome
+                                  : s.targetAmount,
                               hintText: _isPercent ? '20' : '5,000,000',
                               suffixText: _isPercent ? '%' : '₮',
                               helperText: _isPercent ? percentHelp : null,
@@ -539,14 +547,16 @@ class _CreateSavingsPageState extends State<_CreateSavingsPage> {
                                     icon: const Icon(Icons.event_outlined),
                                     label: Text(
                                       _targetDate == null
-                                          ? 'Add a target date (optional)'
-                                          : 'Reach it by ${_formatDate(_targetDate!)}',
+                                          ? s.addTargetDate
+                                          : s.reachItBy(
+                                              _formatDate(_targetDate!),
+                                            ),
                                     ),
                                   ),
                                 ),
                                 if (_targetDate != null)
                                   IconButton(
-                                    tooltip: 'Remove date',
+                                    tooltip: s.removeDate,
                                     onPressed: () =>
                                         setState(() => _targetDate = null),
                                     icon: const Icon(Icons.close_rounded),
@@ -561,8 +571,8 @@ class _CreateSavingsPageState extends State<_CreateSavingsPage> {
                             keyboardType: const TextInputType.numberWithOptions(
                               decimal: true,
                             ),
-                            decoration: const InputDecoration(
-                              labelText: 'Already saved (optional)',
+                            decoration: InputDecoration(
+                              labelText: s.alreadySaved,
                               hintText: '0',
                               suffixText: '₮',
                             ),
@@ -591,7 +601,7 @@ class _CreateSavingsPageState extends State<_CreateSavingsPage> {
                                 color: Colors.white,
                               ),
                             )
-                          : const Text('Create savings account'),
+                          : Text(s.createSavingsAccount),
                     ),
                   ],
                 ),
@@ -625,10 +635,11 @@ class _SavingsDetailPageState extends State<_SavingsDetailPage> {
   bool _busy = false;
 
   Future<void> _record({required bool deposit}) async {
+    final s = AppStrings.of(context);
     final amount = await showDialog<double>(
       context: context,
       builder: (_) => _AmountDialog(
-        title: deposit ? 'Add money' : 'Withdraw',
+        title: deposit ? s.addMoney : s.withdraw,
         maximum: deposit ? null : _account.balance,
       ),
     );
@@ -652,7 +663,7 @@ class _SavingsDetailPageState extends State<_SavingsDetailPage> {
           content: Text(
             error is PostgrestException
                 ? error.message
-                : 'Could not save that. Please try again.',
+                : s.couldNotSave,
           ),
         ),
       );
@@ -662,23 +673,21 @@ class _SavingsDetailPageState extends State<_SavingsDetailPage> {
   }
 
   Future<void> _delete() async {
+    final s = AppStrings.of(context);
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (dialogContext) => AlertDialog(
-        title: const Text('Delete savings account?'),
-        content: Text(
-          '“${_account.name}” and its history will be deleted. '
-          'This can’t be undone.',
-        ),
+        title: Text(s.deleteSavingsTitle),
+        content: Text(s.deleteSavingsBody(_account.name)),
         actions: [
           TextButton(
             onPressed: () => Navigator.of(dialogContext).pop(false),
-            child: const Text('Cancel'),
+            child: Text(s.cancel),
           ),
           TextButton(
             style: TextButton.styleFrom(foregroundColor: AppColors.coral),
             onPressed: () => Navigator.of(dialogContext).pop(true),
-            child: const Text('Delete'),
+            child: Text(s.delete),
           ),
         ],
       ),
@@ -695,19 +704,21 @@ class _SavingsDetailPageState extends State<_SavingsDetailPage> {
       if (!mounted) return;
       setState(() => _busy = false);
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Could not delete. Please try again.')),
+        SnackBar(content: Text(s.couldNotDelete)),
       );
     }
   }
 
   @override
   Widget build(BuildContext context) {
+    final s = AppStrings.of(context);
     final account = _account;
     final now = DateTime.now();
     final currency = account.currency;
     final income = widget.averageMonthlyIncome;
     final (goalLine, progressLine) = _savingsSummary(
       account,
+      s,
       averageMonthlyIncome: income,
       now: now,
     );
@@ -721,7 +732,7 @@ class _SavingsDetailPageState extends State<_SavingsDetailPage> {
         surfaceTintColor: Colors.transparent,
         actions: [
           IconButton(
-            tooltip: 'Delete savings account',
+            tooltip: s.deleteSavingsTooltip,
             onPressed: _busy ? null : _delete,
             icon: const Icon(Icons.delete_outline_rounded),
           ),
@@ -808,7 +819,7 @@ class _SavingsDetailPageState extends State<_SavingsDetailPage> {
                               ? null
                               : () => _record(deposit: true),
                           icon: const Icon(Icons.add_rounded),
-                          label: const Text('Add money'),
+                          label: Text(s.addMoney),
                         ),
                       ),
                       const SizedBox(width: 12),
@@ -825,7 +836,7 @@ class _SavingsDetailPageState extends State<_SavingsDetailPage> {
                               ? null
                               : () => _record(deposit: false),
                           icon: const Icon(Icons.remove_rounded),
-                          label: const Text('Withdraw'),
+                          label: Text(s.withdraw),
                         ),
                       ),
                     ],
@@ -835,16 +846,16 @@ class _SavingsDetailPageState extends State<_SavingsDetailPage> {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
-                        _DetailRow(label: 'Goal', value: goalLine),
+                        _DetailRow(label: s.goal, value: goalLine),
                         if (account.isPercentGoal)
                           _DetailRow(
-                            label: 'This month’s target',
+                            label: s.thisMonthsTarget,
                             value: target == null
-                                ? 'Waiting for income data'
+                                ? s.waitingForIncome
                                 : formatMoney(target, currency: currency),
                           ),
                         _DetailRow(
-                          label: 'Saved this month',
+                          label: s.savedThisMonth,
                           value: _signedMoney(
                             account.savedInMonth(now),
                             currency,
@@ -852,11 +863,11 @@ class _SavingsDetailPageState extends State<_SavingsDetailPage> {
                         ),
                         if (needed != null)
                           _DetailRow(
-                            label: 'Needed per month to hit the date',
+                            label: s.neededPerMonth,
                             value: formatMoney(needed, currency: currency),
                           ),
                         _DetailRow(
-                          label: 'Created',
+                          label: s.created,
                           value: _formatDate(account.createdAt),
                         ),
                       ],
@@ -868,17 +879,17 @@ class _SavingsDetailPageState extends State<_SavingsDetailPage> {
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
                         Text(
-                          'History',
+                          s.history,
                           style: Theme.of(context).textTheme.titleLarge,
                         ),
                         const SizedBox(height: 6),
                         if (account.entries.isEmpty)
-                          const Padding(
-                            padding: EdgeInsets.symmetric(vertical: 20),
+                          Padding(
+                            padding: const EdgeInsets.symmetric(vertical: 20),
                             child: Text(
-                              'Nothing added yet. Tap Add money to start.',
+                              s.nothingAddedYet,
                               textAlign: TextAlign.center,
-                              style: TextStyle(color: AppColors.muted),
+                              style: const TextStyle(color: AppColors.muted),
                             ),
                           )
                         else
@@ -921,7 +932,9 @@ class _SavingsEntryRow extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  entry.note ?? (deposit ? 'Deposit' : 'Withdrawal'),
+                  AppStrings.of(
+                    context,
+                  ).savingsNote(entry.note, deposit: deposit),
                   style: const TextStyle(
                     color: AppColors.ink,
                     fontWeight: FontWeight.w700,
@@ -976,10 +989,12 @@ class _AmountDialogState extends State<_AmountDialog> {
     final amount = _parseAmount(_controller.text);
     final maximum = widget.maximum;
     if (amount == null || amount <= 0) {
-      setState(() => _error = 'Enter an amount above 0');
+      setState(() => _error = AppStrings.of(context).enterAmountAboveZero);
     } else if (maximum != null && amount > maximum + 0.001) {
       setState(
-        () => _error = 'You only have ${formatMoney(maximum)} in this account',
+        () => _error = AppStrings.of(
+          context,
+        ).onlyHaveInAccount(formatMoney(maximum)),
       );
     } else {
       Navigator.of(context).pop(amount);
@@ -988,6 +1003,7 @@ class _AmountDialogState extends State<_AmountDialog> {
 
   @override
   Widget build(BuildContext context) {
+    final s = AppStrings.of(context);
     final maximum = widget.maximum;
     return AlertDialog(
       title: Text(widget.title),
@@ -997,21 +1013,21 @@ class _AmountDialogState extends State<_AmountDialog> {
         autofocus: true,
         keyboardType: const TextInputType.numberWithOptions(decimal: true),
         decoration: InputDecoration(
-          labelText: 'Amount',
+          labelText: s.amount,
           suffixText: '₮',
           errorText: _error,
           helperText: maximum == null
               ? null
-              : 'Up to ${formatMoney(maximum)}',
+              : s.upTo(formatMoney(maximum)),
         ),
         onSubmitted: (_) => _submit(),
       ),
       actions: [
         TextButton(
           onPressed: () => Navigator.of(context).pop(),
-          child: const Text('Cancel'),
+          child: Text(s.cancel),
         ),
-        TextButton(onPressed: _submit, child: const Text('Save')),
+        TextButton(onPressed: _submit, child: Text(s.save)),
       ],
     );
   }

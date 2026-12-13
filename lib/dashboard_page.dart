@@ -6,6 +6,9 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import 'bank_transaction.dart';
 import 'finance_insights.dart';
 import 'gmail_service.dart';
+import 'l10n/app_strings.dart';
+import 'l10n/language_controller.dart';
+import 'l10n/language_switcher.dart';
 import 'login_page.dart';
 import 'savings_account.dart';
 import 'savings_repository.dart';
@@ -53,7 +56,7 @@ class _DashboardPageState extends State<DashboardPage> {
     } catch (error, stack) {
       debugPrint('loadDashboard failed: $error\n$stack');
       if (!mounted) return;
-      setState(() => _loadError = _friendlyError(error));
+      setState(() => _loadError = _friendlyError(error, AppStrings.of(context)));
     } finally {
       if (mounted) setState(() => _loading = false);
     }
@@ -84,16 +87,19 @@ class _DashboardPageState extends State<DashboardPage> {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(
-            'Saved ${result.transactions.length} transactions from ${result.messagesScanned} bank emails.',
+            AppStrings.of(
+              context,
+            ).savedSync(result.transactions.length, result.messagesScanned),
           ),
         ),
       );
     } catch (error, stack) {
       debugPrint('Gmail sync failed: $error\n$stack');
       if (!mounted) return;
+      final s = AppStrings.of(context);
       final message = GmailService.isRateLimitError(error)
-          ? 'Gmail is limiting requests right now. Wait a minute, then sync again.'
-          : 'Gmail sync failed: $error';
+          ? s.gmailRateLimited
+          : s.gmailSyncFailed('$error');
       ScaffoldMessenger.of(
         context,
       ).showSnackBar(SnackBar(content: Text(message)));
@@ -113,14 +119,15 @@ class _DashboardPageState extends State<DashboardPage> {
     ).pushNamedAndRemoveUntil(LoginPage.routeName, (_) => false);
   }
 
-  static String _friendlyError(Object error) {
+  static String _friendlyError(Object error, AppStrings s) {
     if (error is PostgrestException) return error.message;
     if (error is AuthException) return error.message;
-    return 'Could not load your transactions. Please try again.';
+    return s.loadFailed;
   }
 
   @override
   Widget build(BuildContext context) {
+    final s = AppStrings.of(context);
     return Scaffold(
       body: SafeArea(
         child: LayoutBuilder(
@@ -162,22 +169,22 @@ class _DashboardPageState extends State<DashboardPage> {
               selectedIndex: _selectedIndex,
               onDestinationSelected: (index) =>
                   setState(() => _selectedIndex = index),
-              destinations: const [
+              destinations: [
                 NavigationDestination(
-                  icon: Icon(Icons.grid_view_rounded),
-                  label: 'Overview',
+                  icon: const Icon(Icons.grid_view_rounded),
+                  label: s.navOverview,
                 ),
                 NavigationDestination(
-                  icon: Icon(Icons.receipt_long_outlined),
-                  label: 'Transactions',
+                  icon: const Icon(Icons.receipt_long_outlined),
+                  label: s.navTransactions,
                 ),
                 NavigationDestination(
-                  icon: Icon(Icons.pie_chart_outline_rounded),
-                  label: 'Insights',
+                  icon: const Icon(Icons.pie_chart_outline_rounded),
+                  label: s.navInsights,
                 ),
                 NavigationDestination(
-                  icon: Icon(Icons.account_balance_outlined),
-                  label: 'Accounts',
+                  icon: const Icon(Icons.account_balance_outlined),
+                  label: s.navAccounts,
                 ),
               ],
             )
@@ -186,6 +193,7 @@ class _DashboardPageState extends State<DashboardPage> {
   }
 
   List<Widget> _buildContent(bool desktop) {
+    final s = AppStrings.of(context);
     final header = _DashboardHeader(
       syncing: _syncing,
       onSync: _syncInbox,
@@ -198,9 +206,9 @@ class _DashboardPageState extends State<DashboardPage> {
               .currentUser
               ?.userMetadata?['display_name']
               ?.toString()
+              .trim()
               .split(' ')
-              .first ??
-          'there',
+              .first,
       gmailEmail: GmailService.instance.account?.email,
     );
 
@@ -219,26 +227,20 @@ class _DashboardPageState extends State<DashboardPage> {
     return switch (_selectedIndex) {
       1 => [
         _PageHeading(
-          title: 'Transactions',
-          subtitle: 'Search and review every imported bank transaction.',
+          title: s.navTransactions,
+          subtitle: s.transactionsSubtitle,
           action: _syncing ? null : _syncInbox,
         ),
         const SizedBox(height: 24),
         _TransactionsPage(transactions: snapshot.transactions),
       ],
       2 => [
-        const _PageHeading(
-          title: 'Insights',
-          subtitle: 'Your categories, your runway, and where money went.',
-        ),
+        _PageHeading(title: s.navInsights, subtitle: s.insightsSubtitle),
         const SizedBox(height: 24),
         _InsightsPage(snapshot: snapshot),
       ],
       3 => [
-        const _PageHeading(
-          title: 'Accounts',
-          subtitle: 'Your connected sources and current balances.',
-        ),
+        _PageHeading(title: s.navAccounts, subtitle: s.accountsSubtitle),
         const SizedBox(height: 24),
         _AccountsPage(
           snapshot: snapshot,
@@ -297,7 +299,7 @@ class _PageHeading extends StatelessWidget {
           OutlinedButton.icon(
             onPressed: action,
             icon: const Icon(Icons.sync_rounded, size: 19),
-            label: const Text('Sync inbox'),
+            label: Text(AppStrings.of(context).syncInbox),
           ),
       ],
     );
@@ -319,12 +321,14 @@ class _TransactionsPageState extends State<_TransactionsPage> {
 
   @override
   Widget build(BuildContext context) {
+    final s = AppStrings.of(context);
     final query = _query.trim().toLowerCase();
     final filtered = widget.transactions.where((transaction) {
       final matchesQuery =
           query.isEmpty ||
           transaction.title.toLowerCase().contains(query) ||
           transaction.category.toLowerCase().contains(query) ||
+          s.categoryName(transaction.category).toLowerCase().contains(query) ||
           (transaction.description?.toLowerCase().contains(query) ?? false);
       final matchesFilter = switch (_filter) {
         'Income' => transaction.isIncome,
@@ -348,16 +352,20 @@ class _TransactionsPageState extends State<_TransactionsPage> {
                 child: TextField(
                   key: const Key('transactionSearchField'),
                   onChanged: (value) => setState(() => _query = value),
-                  decoration: const InputDecoration(
-                    hintText: 'Search merchant or category',
-                    prefixIcon: Icon(Icons.search_rounded),
+                  decoration: InputDecoration(
+                    hintText: s.searchHint,
+                    prefixIcon: const Icon(Icons.search_rounded),
                     isDense: true,
                   ),
                 ),
               ),
               for (final filter in const ['All', 'Expenses', 'Income'])
                 ChoiceChip(
-                  label: Text(filter),
+                  label: Text(switch (filter) {
+                    'Expenses' => s.filterExpenses,
+                    'Income' => s.filterIncome,
+                    _ => s.filterAll,
+                  }),
                   selected: _filter == filter,
                   onSelected: (_) => setState(() => _filter = filter),
                 ),
@@ -365,7 +373,7 @@ class _TransactionsPageState extends State<_TransactionsPage> {
           ),
           const SizedBox(height: 22),
           Text(
-            '${filtered.length} ${filtered.length == 1 ? 'transaction' : 'transactions'}',
+            s.transactionCount(filtered.length),
             style: const TextStyle(
               color: AppColors.muted,
               fontSize: 12,
@@ -374,19 +382,19 @@ class _TransactionsPageState extends State<_TransactionsPage> {
           ),
           const SizedBox(height: 8),
           if (filtered.isEmpty)
-            const Padding(
-              padding: EdgeInsets.symmetric(vertical: 42),
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 42),
               child: Column(
                 children: [
-                  Icon(
+                  const Icon(
                     Icons.search_off_rounded,
                     color: AppColors.muted,
                     size: 34,
                   ),
-                  SizedBox(height: 10),
+                  const SizedBox(height: 10),
                   Text(
-                    'No matching transactions.',
-                    style: TextStyle(color: AppColors.muted),
+                    s.noMatchingTransactions,
+                    style: const TextStyle(color: AppColors.muted),
                   ),
                 ],
               ),
@@ -418,6 +426,7 @@ class _InsightsPage extends StatelessWidget {
         ? null
         : insights.thisMonth.first;
     final net = income - snapshot.monthSpent;
+    final s = AppStrings.of(context);
 
     return Column(
       children: [
@@ -426,7 +435,7 @@ class _InsightsPage extends StatelessWidget {
             final wide = constraints.maxWidth >= 720;
             final cards = [
               _InsightMetric(
-                label: 'MONTHLY SPENDING',
+                label: s.monthlySpendingCaps,
                 value: formatMoney(
                   snapshot.monthSpent,
                   currency: snapshot.balanceCurrency,
@@ -435,13 +444,13 @@ class _InsightsPage extends StatelessWidget {
                 color: AppColors.coral,
               ),
               _InsightMetric(
-                label: 'MONTHLY INCOME',
+                label: s.monthlyIncomeCaps,
                 value: formatMoney(income, currency: snapshot.balanceCurrency),
                 icon: Icons.south_west_rounded,
                 color: AppColors.primary,
               ),
               _InsightMetric(
-                label: 'NET CASH FLOW',
+                label: s.netCashFlowCaps,
                 value: formatMoney(
                   net,
                   currency: snapshot.balanceCurrency,
@@ -489,27 +498,22 @@ class _InsightsPage extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Text(
-                'Categories',
-                style: Theme.of(context).textTheme.titleLarge,
-              ),
+              Text(s.categories, style: Theme.of(context).textTheme.titleLarge),
               const SizedBox(height: 6),
               Text(
                 topCategory == null
-                    ? 'Categories are built from each transaction’s '
-                          'description. Sync your inbox to fill them in.'
-                    : '${topCategory.name} is your largest category this '
-                          'month. Tap a category to open it.',
+                    ? s.categoriesEmptyHint
+                    : s.largestCategory(s.categoryName(topCategory.name)),
                 style: Theme.of(context).textTheme.bodyMedium,
               ),
               const SizedBox(height: 14),
               if (categories.isEmpty)
-                const Padding(
-                  padding: EdgeInsets.symmetric(vertical: 24),
+                Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 24),
                   child: Center(
                     child: Text(
-                      'No spending data yet.',
-                      style: TextStyle(color: AppColors.muted),
+                      s.noSpendingData,
+                      style: const TextStyle(color: AppColors.muted),
                     ),
                   ),
                 )
@@ -600,6 +604,7 @@ class _AccountsPage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final s = AppStrings.of(context);
     final gmailEmail = GmailService.instance.account?.email;
     final userEmail = Supabase.instance.client.auth.currentUser?.email;
     return Column(
@@ -623,9 +628,9 @@ class _AccountsPage extends StatelessWidget {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        const Text(
-                          'Gmail imports',
-                          style: TextStyle(
+                        Text(
+                          s.gmailImports,
+                          style: const TextStyle(
                             color: AppColors.ink,
                             fontSize: 17,
                             fontWeight: FontWeight.w800,
@@ -633,7 +638,7 @@ class _AccountsPage extends StatelessWidget {
                         ),
                         const SizedBox(height: 3),
                         Text(
-                          gmailEmail ?? 'Not connected',
+                          gmailEmail ?? s.notConnected,
                           style: const TextStyle(color: AppColors.muted),
                         ),
                       ],
@@ -644,22 +649,22 @@ class _AccountsPage extends StatelessWidget {
               ),
               const Divider(height: 38),
               _AccountInfoRow(
-                label: 'Current balance',
+                label: s.currentBalance,
                 value: snapshot.currentBalance == null
-                    ? 'Not available'
+                    ? s.notAvailable
                     : formatMoney(
                         snapshot.currentBalance!,
                         currency: snapshot.balanceCurrency,
                       ),
               ),
               _AccountInfoRow(
-                label: 'Transactions imported',
+                label: s.transactionsImported,
                 value: '${snapshot.transactions.length}',
               ),
               _AccountInfoRow(
-                label: 'Last synced',
+                label: s.lastSynced,
                 value: snapshot.lastSyncedAt == null
-                    ? 'Never'
+                    ? s.never
                     : _formatDateTime(snapshot.lastSyncedAt!),
               ),
               const SizedBox(height: 12),
@@ -669,7 +674,7 @@ class _AccountsPage extends StatelessWidget {
                   onPressed: onSync,
                   icon: const Icon(Icons.sync_rounded),
                   label: Text(
-                    gmailEmail == null ? 'Connect Gmail' : 'Sync now',
+                    gmailEmail == null ? s.connectGmail : s.syncNow,
                   ),
                 ),
               ),
@@ -691,21 +696,56 @@ class _AccountsPage extends StatelessWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    const Text(
-                      'Mailance profile',
-                      style: TextStyle(
+                    Text(
+                      s.mailanceProfile,
+                      style: const TextStyle(
                         color: AppColors.ink,
                         fontWeight: FontWeight.w700,
                       ),
                     ),
                     const SizedBox(height: 4),
                     Text(
-                      userEmail ?? 'Signed in',
+                      userEmail ?? s.signedIn,
                       style: const TextStyle(color: AppColors.muted),
                     ),
                   ],
                 ),
               ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 18),
+        _CardShell(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  const Icon(Icons.translate_rounded, color: AppColors.primary),
+                  const SizedBox(width: 14),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          s.languageTitle,
+                          style: const TextStyle(
+                            color: AppColors.ink,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                        const SizedBox(height: 4),
+                        Text(
+                          s.languageSubtitle,
+                          style: const TextStyle(color: AppColors.muted),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 14),
+              const LanguageSwitcher(),
             ],
           ),
         ),
@@ -727,7 +767,9 @@ class _StatusPill extends StatelessWidget {
         borderRadius: BorderRadius.circular(20),
       ),
       child: Text(
-        connected ? 'Connected' : 'Offline',
+        connected
+            ? AppStrings.of(context).connected
+            : AppStrings.of(context).offline,
         style: TextStyle(
           color: connected ? AppColors.primaryDark : AppColors.muted,
           fontSize: 11,
@@ -782,6 +824,7 @@ class _DesktopRail extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final s = AppStrings.of(context);
     return Container(
       width: 245,
       margin: const EdgeInsets.all(14),
@@ -817,32 +860,32 @@ class _DesktopRail extends StatelessWidget {
           const SizedBox(height: 44),
           _RailItem(
             icon: Icons.grid_view_rounded,
-            label: 'Overview',
+            label: s.navOverview,
             selected: selectedIndex == 0,
             onTap: () => onSelect(0),
           ),
           _RailItem(
             icon: Icons.receipt_long_outlined,
-            label: 'Transactions',
+            label: s.navTransactions,
             selected: selectedIndex == 1,
             onTap: () => onSelect(1),
           ),
           _RailItem(
             icon: Icons.pie_chart_outline_rounded,
-            label: 'Insights',
+            label: s.navInsights,
             selected: selectedIndex == 2,
             onTap: () => onSelect(2),
           ),
           _RailItem(
             icon: Icons.account_balance_outlined,
-            label: 'Accounts',
+            label: s.navAccounts,
             selected: selectedIndex == 3,
             onTap: () => onSelect(3),
           ),
           const Spacer(),
           _RailItem(
             icon: Icons.logout_rounded,
-            label: 'Sign out',
+            label: s.signOut,
             onTap: onLogout,
           ),
         ],
@@ -939,11 +982,16 @@ class _DashboardHeader extends StatelessWidget {
   final bool syncing;
   final VoidCallback onSync;
   final VoidCallback onLogout;
-  final String greetingName;
+  final String? greetingName;
   final String? gmailEmail;
 
   @override
   Widget build(BuildContext context) {
+    final s = AppStrings.of(context);
+    final name = greetingName;
+    final initial = name == null || name.isEmpty
+        ? 'M'
+        : name.substring(0, 1).toUpperCase();
     return Row(
       children: [
         Expanded(
@@ -951,12 +999,15 @@ class _DashboardHeader extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(
-                'Good morning, $greetingName',
+                s.greeting(
+                  name == null || name.isEmpty ? null : name,
+                  DateTime.now().hour,
+                ),
                 style: Theme.of(context).textTheme.headlineMedium,
               ),
               const SizedBox(height: 4),
               Text(
-                gmailEmail ?? 'Here’s what your money is doing today.',
+                gmailEmail ?? s.headerSubtitle,
                 style: Theme.of(context).textTheme.bodyMedium,
               ),
             ],
@@ -973,7 +1024,7 @@ class _DashboardHeader extends StatelessWidget {
                     child: CircularProgressIndicator(strokeWidth: 2),
                   )
                 : const Icon(Icons.sync_rounded, size: 19),
-            label: Text(syncing ? 'Syncing…' : 'Sync inbox'),
+            label: Text(syncing ? s.syncing : s.syncInbox),
             style: OutlinedButton.styleFrom(
               foregroundColor: AppColors.primary,
               side: const BorderSide(color: AppColors.line),
@@ -985,7 +1036,7 @@ class _DashboardHeader extends StatelessWidget {
           )
         else
           IconButton.filledTonal(
-            tooltip: 'Connect Gmail and sync',
+            tooltip: s.connectAndSync,
             onPressed: syncing ? null : onSync,
             icon: syncing
                 ? const SizedBox(
@@ -999,17 +1050,32 @@ class _DashboardHeader extends StatelessWidget {
         PopupMenuButton<String>(
           onSelected: (value) {
             if (value == 'logout') onLogout();
+            if (value == 'language') {
+              final controller = LanguageController.instance;
+              unawaited(controller.select(controller.value.other));
+            }
           },
-          itemBuilder: (_) => const [
-            PopupMenuItem(value: 'profile', child: Text('Profile')),
-            PopupMenuItem(value: 'logout', child: Text('Sign out')),
+          itemBuilder: (_) => [
+            PopupMenuItem(value: 'profile', child: Text(s.profile)),
+            PopupMenuItem(
+              key: const Key('languageMenuItem'),
+              value: 'language',
+              child: Row(
+                children: [
+                  const Icon(Icons.translate_rounded, size: 20),
+                  const SizedBox(width: 10),
+                  Text(s.switchLanguageMenu),
+                ],
+              ),
+            ),
+            PopupMenuItem(value: 'logout', child: Text(s.signOut)),
           ],
-          child: const CircleAvatar(
+          child: CircleAvatar(
             radius: 23,
             backgroundColor: AppColors.mint,
             child: Text(
-              'AK',
-              style: TextStyle(
+              initial,
+              style: const TextStyle(
                 color: AppColors.primaryDark,
                 fontWeight: FontWeight.w800,
               ),
@@ -1040,7 +1106,7 @@ class _DashboardGrid extends StatelessWidget {
       _BalanceCard(
         balanceVisible: balanceVisible,
         balance: snapshot.currentBalance == null
-            ? 'Not available'
+            ? AppStrings.of(context).notAvailable
             : formatMoney(
                 snapshot.currentBalance!,
                 currency: snapshot.balanceCurrency,
@@ -1157,6 +1223,7 @@ class _BalanceCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final s = AppStrings.of(context);
     return _CardShell(
       color: AppColors.primary,
       child: Column(
@@ -1165,7 +1232,7 @@ class _BalanceCard extends StatelessWidget {
           Row(
             children: [
               Text(
-                'CURRENT BALANCE',
+                s.currentBalanceCaps,
                 style: TextStyle(
                   color: Colors.white.withValues(alpha: 0.7),
                   fontSize: 11,
@@ -1175,7 +1242,7 @@ class _BalanceCard extends StatelessWidget {
               ),
               const Spacer(),
               IconButton(
-                tooltip: balanceVisible ? 'Hide balance' : 'Show balance',
+                tooltip: balanceVisible ? s.hideBalance : s.showBalance,
                 onPressed: onToggle,
                 visualDensity: VisualDensity.compact,
                 icon: Icon(
@@ -1208,7 +1275,7 @@ class _BalanceCard extends StatelessWidget {
               ),
               const SizedBox(width: 7),
               Text(
-                'Stored securely for your account',
+                s.storedSecurely,
                 style: TextStyle(
                   color: Colors.white.withValues(alpha: 0.68),
                   fontSize: 12,
@@ -1234,7 +1301,10 @@ class _TodayCard extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const _CardLabel(icon: Icons.today_outlined, label: 'TODAY'),
+          _CardLabel(
+            icon: Icons.today_outlined,
+            label: AppStrings.of(context).todayCaps,
+          ),
           const SizedBox(height: 20),
           Text(
             amount,
@@ -1247,7 +1317,7 @@ class _TodayCard extends StatelessWidget {
           ),
           const SizedBox(height: 8),
           Text(
-            'Across $transactionCount transactions',
+            AppStrings.of(context).acrossTransactions(transactionCount),
             style: const TextStyle(color: AppColors.muted, fontSize: 13),
           ),
           const SizedBox(height: 18),
@@ -1270,9 +1340,9 @@ class _MonthCard extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const _CardLabel(
+          _CardLabel(
             icon: Icons.calendar_month_outlined,
-            label: 'THIS MONTH',
+            label: AppStrings.of(context).thisMonthCaps,
           ),
           const SizedBox(height: 20),
           Text(
@@ -1286,7 +1356,7 @@ class _MonthCard extends StatelessWidget {
           ),
           const SizedBox(height: 8),
           Text(
-            '$transactionCount recorded transactions',
+            AppStrings.of(context).recordedTransactions(transactionCount),
             style: const TextStyle(color: AppColors.muted, fontSize: 13),
           ),
           const SizedBox(height: 18),
@@ -1314,9 +1384,9 @@ class _IncomeCard extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const _CardLabel(
+          _CardLabel(
             icon: Icons.south_west_rounded,
-            label: 'INCOME THIS MONTH',
+            label: AppStrings.of(context).incomeThisMonthCaps,
           ),
           const SizedBox(height: 20),
           Text(
@@ -1330,8 +1400,7 @@ class _IncomeCard extends StatelessWidget {
           ),
           const SizedBox(height: 8),
           Text(
-            '$depositCount ${depositCount == 1 ? 'deposit' : 'deposits'} · '
-            'today $todayAmount',
+            AppStrings.of(context).depositsLine(depositCount, todayAmount),
             style: const TextStyle(color: AppColors.muted, fontSize: 13),
           ),
         ],
@@ -1433,6 +1502,7 @@ class _TransactionsPanel extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final s = AppStrings.of(context);
     final displayedTransactions = transactions.take(8).toList();
     return _CardShell(
       child: Column(
@@ -1441,32 +1511,32 @@ class _TransactionsPanel extends StatelessWidget {
             children: [
               Expanded(
                 child: Text(
-                  'Today’s transactions',
+                  s.recentTransactions,
                   style: Theme.of(context).textTheme.titleLarge,
                 ),
               ),
               Text(
-                '${transactions.length} loaded',
+                s.loadedCount(transactions.length),
                 style: const TextStyle(color: AppColors.muted, fontSize: 12),
               ),
             ],
           ),
           const SizedBox(height: 8),
           if (displayedTransactions.isEmpty)
-            const Padding(
-              padding: EdgeInsets.symmetric(vertical: 32),
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 32),
               child: Column(
                 children: [
-                  Icon(
+                  const Icon(
                     Icons.mark_email_read_outlined,
                     color: AppColors.muted,
                     size: 32,
                   ),
-                  SizedBox(height: 10),
+                  const SizedBox(height: 10),
                   Text(
-                    'No saved transactions yet. Connect Gmail and sync your inbox.',
+                    s.noSavedTransactions,
                     textAlign: TextAlign.center,
-                    style: TextStyle(color: AppColors.muted),
+                    style: const TextStyle(color: AppColors.muted),
                   ),
                 ],
               ),
@@ -1646,7 +1716,8 @@ class _TransactionRow extends StatelessWidget {
                       ),
                       const SizedBox(height: 3),
                       Text(
-                        '${transaction.category}  •  ${_formatDateTime(transaction.date)}',
+                        '${AppStrings.of(context).categoryName(transaction.category)}'
+                        '  •  ${_formatDateTime(transaction.date)}',
                         style: const TextStyle(
                           color: AppColors.muted,
                           fontSize: 12,
@@ -1686,27 +1757,30 @@ class _SpendingPanel extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final s = AppStrings.of(context);
     final categories = insights.thisMonth.take(5).toList();
     return _CardShell(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Text(
-            'Spending this month',
+            s.spendingThisMonth,
             style: Theme.of(context).textTheme.titleLarge,
           ),
           const SizedBox(height: 6),
           Text(
-            '${formatMoney(insights.monthSpendingTotal, currency: currency)} total',
+            s.totalAmount(
+              formatMoney(insights.monthSpendingTotal, currency: currency),
+            ),
             style: const TextStyle(color: AppColors.muted, fontSize: 13),
           ),
           const SizedBox(height: 14),
           if (categories.isEmpty)
-            const Padding(
-              padding: EdgeInsets.symmetric(vertical: 24),
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 24),
               child: Text(
-                'Category totals will appear after your first sync.',
-                style: TextStyle(color: AppColors.muted),
+                s.categoryTotalsAfterSync,
+                style: const TextStyle(color: AppColors.muted),
               ),
             )
           else
@@ -1723,15 +1797,17 @@ class _SpendingPanel extends StatelessWidget {
               color: AppColors.mint,
               borderRadius: BorderRadius.circular(14),
             ),
-            child: const Row(
+            child: Row(
               children: [
-                Icon(Icons.info_outline_rounded, color: AppColors.primary),
-                SizedBox(width: 10),
+                const Icon(
+                  Icons.info_outline_rounded,
+                  color: AppColors.primary,
+                ),
+                const SizedBox(width: 10),
                 Expanded(
                   child: Text(
-                    'Categories come from each transaction’s description. '
-                    'Tap one to see what’s inside.',
-                    style: TextStyle(
+                    s.categoriesInfo,
+                    style: const TextStyle(
                       color: AppColors.primaryDark,
                       fontSize: 12,
                       height: 1.4,
@@ -1784,7 +1860,7 @@ class _DashboardError extends StatelessWidget {
           FilledButton.icon(
             onPressed: onRetry,
             icon: const Icon(Icons.refresh_rounded),
-            label: const Text('Try again'),
+            label: Text(AppStrings.of(context).tryAgain),
           ),
         ],
       ),
@@ -1820,9 +1896,10 @@ class _TransactionDetailPage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final visual = _TransactionVisual.forCategory(transaction.category);
+    final s = AppStrings.of(context);
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Transaction details'),
+        title: Text(s.transactionDetails),
         backgroundColor: AppColors.canvas,
         surfaceTintColor: Colors.transparent,
       ),
@@ -1875,51 +1952,51 @@ class _TransactionDetailPage extends StatelessWidget {
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
                         _DetailRow(
-                          label: 'Merchant / subject',
+                          label: s.merchantSubject,
                           value: transaction.title,
                         ),
                         _DetailRow(
-                          label: 'Category',
-                          value: transaction.category,
+                          label: s.category,
+                          value: s.categoryName(transaction.category),
                         ),
                         _DetailRow(
-                          label: 'Date and time',
+                          label: s.dateAndTime,
                           value: _formatDateTime(transaction.date),
                         ),
                         _DetailRow(
-                          label: 'Currency',
+                          label: s.currency,
                           value: transaction.currency,
                         ),
                         _DetailRow(
-                          label: 'Type',
-                          value: transaction.isIncome ? 'Income' : 'Expense',
+                          label: s.type,
+                          value: transaction.isIncome ? s.income : s.expense,
                         ),
                         _DetailRow(
-                          label: 'Source',
+                          label: s.source,
                           value: transaction.source.toUpperCase(),
                         ),
                         if (transaction.description?.isNotEmpty ?? false)
                           _DetailRow(
-                            label: 'Description',
+                            label: s.description,
                             value: transaction.description!,
                           ),
                         if (transaction.emailSubject?.isNotEmpty ?? false)
                           _DetailRow(
-                            label: 'Email subject',
+                            label: s.emailSubject,
                             value: transaction.emailSubject!,
                           ),
                         if (transaction.emailSender?.isNotEmpty ?? false)
                           _DetailRow(
-                            label: 'Email sender',
+                            label: s.emailSender,
                             value: transaction.emailSender!,
                           ),
                         if (transaction.emailSnippet?.isNotEmpty ?? false)
                           _DetailRow(
-                            label: 'Email preview',
+                            label: s.emailPreview,
                             value: transaction.emailSnippet!,
                           ),
                         _DetailRow(
-                          label: 'Import reference',
+                          label: s.importReference,
                           value: transaction.gmailMessageId,
                           monospace: true,
                         ),

@@ -2,6 +2,9 @@ import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'dashboard_page.dart';
+import 'l10n/app_strings.dart';
+import 'l10n/language_controller.dart';
+import 'l10n/language_switcher.dart';
 import 'theme.dart';
 
 class LoginPage extends StatefulWidget {
@@ -39,25 +42,26 @@ class _LoginPageState extends State<LoginPage> {
   Future<void> _submit() async {
     if (_signingIn) return;
 
+    final s = AppStrings.of(context);
     final email = _emailController.text.trim();
     final password = _passwordController.text;
     final displayName = _displayNameController.text.trim();
 
     if (email.isEmpty) {
       setState(() {
-        _loginError = 'Please enter your email address.';
+        _loginError = s.enterEmail;
       });
       return;
     }
 
     if (password.length < 8) {
       setState(() {
-        _loginError = 'Use a password with at least 8 characters.';
+        _loginError = s.passwordTooShort;
       });
       return;
     }
     if (_isSignUp && displayName.isEmpty) {
-      setState(() => _loginError = 'Please enter your name.');
+      setState(() => _loginError = s.enterName);
       return;
     }
 
@@ -72,7 +76,11 @@ class _LoginPageState extends State<LoginPage> {
           ? await Supabase.instance.client.auth.signUp(
               email: email,
               password: password,
-              data: {'display_name': displayName},
+              data: {
+                'display_name': displayName,
+                LanguageController.metadataKey:
+                    LanguageController.instance.value.code,
+              },
             )
           : await Supabase.instance.client.auth.signInWithPassword(
               email: email,
@@ -80,7 +88,7 @@ class _LoginPageState extends State<LoginPage> {
             );
 
       if (response.user == null) {
-        throw Exception(_isSignUp ? 'Sign up failed.' : 'Login failed.');
+        throw Exception(_isSignUp ? s.signUpFailed : s.loginFailed);
       }
 
       if (!mounted) return;
@@ -88,8 +96,7 @@ class _LoginPageState extends State<LoginPage> {
         _goToDashboard();
       } else {
         setState(() {
-          _successMessage =
-              'Account created. Check your email to confirm it, then sign in.';
+          _successMessage = s.accountCreatedConfirm;
           _isSignUp = false;
         });
       }
@@ -103,7 +110,7 @@ class _LoginPageState extends State<LoginPage> {
       if (!mounted) return;
 
       setState(() {
-        _loginError = 'Something went wrong. Please try again.';
+        _loginError = s.genericError;
       });
     } finally {
       if (mounted) {
@@ -115,9 +122,10 @@ class _LoginPageState extends State<LoginPage> {
   }
 
   Future<void> _resetPassword() async {
+    final s = AppStrings.of(context);
     final email = _emailController.text.trim();
     if (email.isEmpty) {
-      setState(() => _loginError = 'Enter your email address first.');
+      setState(() => _loginError = s.enterEmailFirst);
       return;
     }
     setState(() {
@@ -127,7 +135,7 @@ class _LoginPageState extends State<LoginPage> {
     try {
       await Supabase.instance.client.auth.resetPasswordForEmail(email);
       if (mounted) {
-        setState(() => _successMessage = 'Password reset email sent.');
+        setState(() => _successMessage = s.resetEmailSent);
       }
     } on AuthException catch (error) {
       if (mounted) setState(() => _loginError = error.message);
@@ -228,25 +236,30 @@ class _LoginForm extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final textTheme = Theme.of(context).textTheme;
+    final s = AppStrings.of(context);
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        const Align(alignment: Alignment.centerLeft, child: _BrandMark()),
+        const Row(
+          children: [
+            _BrandMark(),
+            Spacer(),
+            LanguageSwitcher(compact: true),
+          ],
+        ),
 
         const SizedBox(height: 46),
 
         Text(
-          isSignUp ? 'Create your account' : 'Welcome back',
+          isSignUp ? s.createYourAccount : s.welcomeBack,
           style: textTheme.displaySmall,
         ),
 
         const SizedBox(height: 10),
 
         Text(
-          isSignUp
-              ? 'Start securely organizing your bank activity in Mongolian tugriks.'
-              : 'Sign in to see your spending, balance, and recent bank activity in one calm place.',
+          isSignUp ? s.signUpSubtitle : s.signInSubtitle,
           style: textTheme.bodyLarge?.copyWith(color: AppColors.muted),
         ),
 
@@ -258,9 +271,9 @@ class _LoginForm extends StatelessWidget {
             controller: displayNameController,
             textInputAction: TextInputAction.next,
             autofillHints: const [AutofillHints.name],
-            decoration: const InputDecoration(
-              labelText: 'Full name',
-              prefixIcon: Icon(Icons.person_outline_rounded),
+            decoration: InputDecoration(
+              labelText: s.fullName,
+              prefixIcon: const Icon(Icons.person_outline_rounded),
             ),
           ),
           const SizedBox(height: 14),
@@ -274,9 +287,9 @@ class _LoginForm extends StatelessWidget {
           autocorrect: false,
           enableSuggestions: false,
           autofillHints: const [AutofillHints.email],
-          decoration: const InputDecoration(
-            labelText: 'Email address',
-            prefixIcon: Icon(Icons.mail_outline_rounded),
+          decoration: InputDecoration(
+            labelText: s.emailAddress,
+            prefixIcon: const Icon(Icons.mail_outline_rounded),
           ),
         ),
 
@@ -298,10 +311,10 @@ class _LoginForm extends StatelessWidget {
             }
           },
           decoration: InputDecoration(
-            labelText: 'Password',
+            labelText: s.password,
             prefixIcon: const Icon(Icons.lock_outline_rounded),
             suffixIcon: IconButton(
-              tooltip: obscurePassword ? 'Show password' : 'Hide password',
+              tooltip: obscurePassword ? s.showPassword : s.hidePassword,
               onPressed: onTogglePassword,
               icon: Icon(
                 obscurePassword
@@ -319,7 +332,7 @@ class _LoginForm extends StatelessWidget {
             alignment: Alignment.centerRight,
             child: TextButton(
               onPressed: signingIn ? null : onResetPassword,
-              child: const Text('Forgot password?'),
+              child: Text(s.forgotPassword),
             ),
           ),
 
@@ -337,7 +350,7 @@ class _LoginForm extends StatelessWidget {
                   height: 20,
                   child: CircularProgressIndicator(strokeWidth: 2),
                 )
-              : Text(isSignUp ? 'Create account' : 'Sign in'),
+              : Text(isSignUp ? s.createAccount : s.signIn),
         ),
 
         if (loginError != null) ...[
@@ -366,13 +379,13 @@ class _LoginForm extends StatelessWidget {
           spacing: 2,
           children: [
             Text(
-              isSignUp ? 'Already have an account?' : 'New to Mailance?',
+              isSignUp ? s.alreadyHaveAccount : s.newToMailance,
               style: const TextStyle(color: AppColors.muted),
             ),
             TextButton(
               key: const Key('toggleAuthModeButton'),
               onPressed: signingIn ? null : onToggleMode,
-              child: Text(isSignUp ? 'Sign in' : 'Create account'),
+              child: Text(isSignUp ? s.signIn : s.createAccount),
             ),
           ],
         ),
@@ -386,7 +399,7 @@ class _LoginForm extends StatelessWidget {
             const SizedBox(width: 6),
             Flexible(
               child: Text(
-                'Your imported transactions are isolated to your account.',
+                s.isolationNote,
                 textAlign: TextAlign.center,
                 style: textTheme.bodySmall?.copyWith(color: AppColors.muted),
               ),
@@ -432,6 +445,7 @@ class _LoginStoryPanel extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final s = AppStrings.of(context);
     return Padding(
       padding: const EdgeInsets.all(18),
       child: Container(
@@ -486,9 +500,9 @@ class _LoginStoryPanel extends StatelessWidget {
 
                   const SizedBox(height: 28),
 
-                  const Text(
-                    'Your money story,\nwithout the spreadsheet.',
-                    style: TextStyle(
+                  Text(
+                    s.storyHeadline,
+                    style: const TextStyle(
                       color: Colors.white,
                       fontSize: 42,
                       height: 1.1,
@@ -500,7 +514,7 @@ class _LoginStoryPanel extends StatelessWidget {
                   const SizedBox(height: 18),
 
                   Text(
-                    'Mailance securely turns bank alerts from your inbox into a clear, useful daily overview.',
+                    s.storyBody,
                     style: TextStyle(
                       color: Colors.white.withValues(alpha: 0.72),
                       fontSize: 17,
@@ -528,6 +542,7 @@ class _MiniBalanceCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final s = AppStrings.of(context);
     return Container(
       padding: const EdgeInsets.all(22),
       decoration: BoxDecoration(
@@ -541,23 +556,23 @@ class _MiniBalanceCard extends StatelessWidget {
           ),
         ],
       ),
-      child: const Row(
+      child: Row(
         children: [
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  'AVAILABLE BALANCE',
-                  style: TextStyle(
+                  s.availableBalanceCaps,
+                  style: const TextStyle(
                     color: AppColors.muted,
                     fontSize: 11,
                     fontWeight: FontWeight.w700,
                     letterSpacing: 1,
                   ),
                 ),
-                SizedBox(height: 7),
-                Text(
+                const SizedBox(height: 7),
+                const Text(
                   '₮12,480,500',
                   style: TextStyle(
                     color: AppColors.ink,
@@ -569,7 +584,7 @@ class _MiniBalanceCard extends StatelessWidget {
               ],
             ),
           ),
-          CircleAvatar(
+          const CircleAvatar(
             radius: 23,
             backgroundColor: AppColors.mint,
             child: Icon(Icons.trending_up_rounded, color: AppColors.primary),

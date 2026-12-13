@@ -16,43 +16,33 @@ IconData _healthIcon(HealthStatus status) => switch (status) {
   HealthStatus.unknown => Icons.help_outline_rounded,
 };
 
-String _healthTitle(HealthStatus status) => switch (status) {
-  HealthStatus.danger => 'Danger zone',
-  HealthStatus.careful => 'Be careful',
-  HealthStatus.okay => 'You’re okay',
-  HealthStatus.unknown => 'Not enough data',
+String _healthTitle(HealthStatus status, AppStrings s) => switch (status) {
+  HealthStatus.danger => s.healthDanger,
+  HealthStatus.careful => s.healthCareful,
+  HealthStatus.okay => s.healthOkay,
+  HealthStatus.unknown => s.healthUnknown,
 };
 
-String _formatRunway(FinancialHealth health) {
+String _formatRunway(FinancialHealth health, AppStrings s) {
   final days = health.runwayDays;
   final months = health.runwayMonths;
   if (days == null || months == null) return '—';
-  if (days < 1) return 'under a day';
-  if (months < 1) {
-    final whole = days.floor();
-    return '$whole ${whole == 1 ? 'day' : 'days'}';
-  }
-  if (months >= 36) return '3+ years';
-  return '${months.toStringAsFixed(1)} months';
+  if (days < 1) return s.underADay;
+  if (months < 1) return s.days(days.floor());
+  if (months >= 36) return s.threePlusYears;
+  return s.months(months.toStringAsFixed(1));
 }
 
-String _healthMessage(FinancialHealth health) {
-  final runway = _formatRunway(health);
+String _healthMessage(FinancialHealth health, AppStrings s) {
+  final runway = _formatRunway(health, s);
   return switch (health.status) {
-    HealthStatus.danger =>
-      'Your money covers only about $runway of your usual spending. '
-          'Cut back or bring in income soon.',
-    HealthStatus.careful =>
-      'Your money covers about $runway of your usual spending. '
-          'Aim for at least 3 months as a safety cushion.',
-    HealthStatus.okay =>
-      'Your money covers about $runway of your usual spending. '
-          'That’s a healthy cushion.',
+    HealthStatus.danger => s.healthDangerMessage(runway),
+    HealthStatus.careful => s.healthCarefulMessage(runway),
+    HealthStatus.okay => s.healthOkayMessage(runway),
     HealthStatus.unknown =>
       health.availableMoney == null
-          ? 'Sync your inbox so Mailance can read your balance.'
-          : 'Not enough spending history yet. Sync your inbox to see '
-                'how long your money lasts.',
+          ? s.healthNoBalanceMessage
+          : s.healthNoHistoryMessage,
   };
 }
 
@@ -73,6 +63,7 @@ class _HealthCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final s = AppStrings.of(context);
     final color = _healthColor(health.status);
     final runway = health.runwayMonths;
     final left = health.leftAfterThisMonth;
@@ -101,9 +92,9 @@ class _HealthCard extends StatelessWidget {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      const Text(
-                        'FINANCIAL HEALTH',
-                        style: TextStyle(
+                      Text(
+                        s.financialHealthCaps,
+                        style: const TextStyle(
                           color: AppColors.muted,
                           fontSize: 11,
                           fontWeight: FontWeight.w700,
@@ -112,7 +103,7 @@ class _HealthCard extends StatelessWidget {
                       ),
                       const SizedBox(height: 3),
                       Text(
-                        _healthTitle(health.status),
+                        _healthTitle(health.status, s),
                         style: TextStyle(
                           color: color,
                           fontSize: 20,
@@ -127,16 +118,19 @@ class _HealthCard extends StatelessWidget {
                     crossAxisAlignment: CrossAxisAlignment.end,
                     children: [
                       Text(
-                        _formatRunway(health),
+                        _formatRunway(health, s),
                         style: const TextStyle(
                           color: AppColors.ink,
                           fontSize: 18,
                           fontWeight: FontWeight.w800,
                         ),
                       ),
-                      const Text(
-                        'of runway',
-                        style: TextStyle(color: AppColors.muted, fontSize: 12),
+                      Text(
+                        s.ofRunway,
+                        style: const TextStyle(
+                          color: AppColors.muted,
+                          fontSize: 12,
+                        ),
                       ),
                     ],
                   ),
@@ -145,7 +139,7 @@ class _HealthCard extends StatelessWidget {
             ),
             const SizedBox(height: 14),
             Text(
-              _healthMessage(health),
+              _healthMessage(health, s),
               style: const TextStyle(
                 color: AppColors.ink,
                 fontSize: 14,
@@ -165,20 +159,20 @@ class _HealthCard extends StatelessWidget {
               runSpacing: 10,
               children: [
                 _HealthChip(
-                  label: 'Avg spending / month',
+                  label: s.avgSpendingShort,
                   value: formatMoney(
                     health.averageMonthlyExpense,
                     currency: currency,
                   ),
                 ),
                 _HealthChip(
-                  label: 'Money available',
+                  label: s.moneyAvailable,
                   value: available == null
                       ? '—'
                       : _signedMoney(available, currency),
                 ),
                 _HealthChip(
-                  label: 'Left after this month',
+                  label: s.leftAfterThisMonth,
                   value: left == null ? '—' : _signedMoney(left, currency),
                   valueColor: left != null && left < 0
                       ? AppColors.coral
@@ -253,18 +247,17 @@ class _HealthDetailPage extends StatelessWidget {
   final FinancialHealth health;
   final String currency;
 
-  String _pace() {
+  String _pace(AppStrings s) {
     final pace = health.paceVsUsual;
-    if (pace == null) return 'Too early in the month to tell';
+    if (pace == null) return s.paceTooEarly;
     final percent = ((pace - 1) * 100).round();
-    if (percent.abs() < 5) return 'About the same as usual';
-    return percent > 0
-        ? '$percent% faster than usual'
-        : '${-percent}% slower than usual';
+    if (percent.abs() < 5) return s.paceSame;
+    return percent > 0 ? s.paceFaster(percent) : s.paceSlower(-percent);
   }
 
   @override
   Widget build(BuildContext context) {
+    final s = AppStrings.of(context);
     final color = _healthColor(health.status);
     final now = DateTime.now();
     final lastsUntil = health.moneyLastsUntil(now);
@@ -272,7 +265,7 @@ class _HealthDetailPage extends StatelessWidget {
     final left = health.leftAfterThisMonth;
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Financial health'),
+        title: Text(s.financialHealth),
         backgroundColor: AppColors.canvas,
         surfaceTintColor: Colors.transparent,
       ),
@@ -300,7 +293,7 @@ class _HealthDetailPage extends StatelessWidget {
                         ),
                         const SizedBox(height: 16),
                         Text(
-                          _healthTitle(health.status),
+                          _healthTitle(health.status, s),
                           style: const TextStyle(
                             color: Colors.white,
                             fontSize: 30,
@@ -310,7 +303,7 @@ class _HealthDetailPage extends StatelessWidget {
                         if (health.runwayMonths != null) ...[
                           const SizedBox(height: 6),
                           Text(
-                            '${_formatRunway(health)} of runway',
+                            s.runwayLine(_formatRunway(health, s)),
                             style: const TextStyle(
                               color: Color(0xFFB8F0D8),
                               fontSize: 17,
@@ -320,7 +313,7 @@ class _HealthDetailPage extends StatelessWidget {
                         ],
                         const SizedBox(height: 10),
                         Text(
-                          _healthMessage(health),
+                          _healthMessage(health, s),
                           textAlign: TextAlign.center,
                           style: TextStyle(
                             color: Colors.white.withValues(alpha: .75),
@@ -337,73 +330,72 @@ class _HealthDetailPage extends StatelessWidget {
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
                         _DetailRow(
-                          label: 'Bank balance (from bank emails)',
+                          label: s.bankBalanceFromEmails,
                           value: health.bankBalance == null
-                              ? 'Not available yet'
+                              ? s.notAvailableYet
                               : _signedMoney(health.bankBalance!, currency),
                         ),
                         _DetailRow(
-                          label: 'Savings accounts',
+                          label: s.savingsAccounts,
                           value: formatMoney(
                             health.savingsTotal,
                             currency: currency,
                           ),
                         ),
                         _DetailRow(
-                          label: 'Money available',
+                          label: s.moneyAvailable,
                           value: available == null
-                              ? 'Not available yet'
+                              ? s.notAvailableYet
                               : _signedMoney(available, currency),
                         ),
                         _DetailRow(
-                          label:
-                              'Average spending per month (last ${health.daysOfData} days)',
+                          label: s.avgSpendingPerMonth(health.daysOfData),
                           value: formatMoney(
                             health.averageMonthlyExpense,
                             currency: currency,
                           ),
                         ),
                         _DetailRow(
-                          label: 'Average spending per day',
+                          label: s.avgSpendingPerDay,
                           value: formatMoney(
                             health.averageDailyExpense,
                             currency: currency,
                           ),
                         ),
                         _DetailRow(
-                          label: 'Spent this month so far',
+                          label: s.spentThisMonthSoFar,
                           value: formatMoney(
                             health.monthSpentSoFar,
                             currency: currency,
                           ),
                         ),
                         _DetailRow(
-                          label: 'Spending pace this month',
-                          value: _pace(),
+                          label: s.spendingPace,
+                          value: _pace(s),
                         ),
                         _DetailRow(
-                          label: 'Expected spending for the rest of the month',
+                          label: s.expectedRestOfMonth,
                           value: formatMoney(
                             health.expectedSpendRestOfMonth,
                             currency: currency,
                           ),
                         ),
                         _DetailRow(
-                          label: 'Left after this month',
+                          label: s.leftAfterThisMonth,
                           value: left == null
-                              ? 'Not available yet'
+                              ? s.notAvailableYet
                               : _signedMoney(left, currency),
                         ),
                         _DetailRow(
-                          label: 'Money lasts until',
+                          label: s.moneyLastsUntil,
                           value: health.runwayDays == null
-                              ? 'Not available yet'
+                              ? s.notAvailableYet
                               : lastsUntil == null
-                              ? 'More than 3 years'
+                              ? s.moreThanThreeYears
                               : _formatDate(lastsUntil),
                         ),
                         _DetailRow(
-                          label: 'Average income per month',
+                          label: s.avgIncomePerMonth,
                           value: formatMoney(
                             health.averageMonthlyIncome,
                             currency: currency,
@@ -418,37 +410,28 @@ class _HealthDetailPage extends StatelessWidget {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
-                          'How this is worked out',
+                          s.howItIsWorkedOut,
                           style: Theme.of(context).textTheme.titleLarge,
                         ),
                         const SizedBox(height: 12),
-                        const _HowItWorksLine(
-                          'Runway = money available ÷ average monthly spending.',
-                        ),
-                        const _HowItWorksLine(
-                          'Money available = your latest bank balance from the '
-                          'bank emails + your Mailance savings accounts.',
-                        ),
-                        const _HowItWorksLine(
-                          'Average spending uses your expenses from up to the '
-                          'last 90 days. Moving money into savings or between '
-                          'your own accounts doesn’t count as spending.',
-                        ),
+                        _HowItWorksLine(s.howRunway),
+                        _HowItWorksLine(s.howAvailable),
+                        _HowItWorksLine(s.howAverage),
                         const SizedBox(height: 8),
-                        const Wrap(
+                        Wrap(
                           spacing: 8,
                           runSpacing: 8,
                           children: [
                             _ThresholdPill(
-                              label: 'Under 1 month · Danger',
+                              label: s.thresholdDanger,
                               color: AppColors.coral,
                             ),
                             _ThresholdPill(
-                              label: '1–3 months · Careful',
+                              label: s.thresholdCareful,
                               color: _carefulColor,
                             ),
                             _ThresholdPill(
-                              label: '3+ months · Okay',
+                              label: s.thresholdOkay,
                               color: AppColors.primary,
                             ),
                           ],

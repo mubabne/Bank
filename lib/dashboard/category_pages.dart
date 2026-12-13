@@ -13,12 +13,14 @@ class _CategoryRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final s = AppStrings.of(context);
     final visual = _TransactionVisual.forCategory(category.name);
     final percent = (category.shareOfMonth * 100).round();
     final subtitle = category.monthCount > 0
-        ? '${category.monthCount} this month · $percent% of spending'
-        : 'Nothing this month · avg '
-              '${formatMoney(category.averageMonthly, currency: currency)}/mo';
+        ? s.categoryRowSubtitle(category.monthCount, percent)
+        : s.categoryRowNothing(
+            formatMoney(category.averageMonthly, currency: currency),
+          );
     return InkWell(
       key: Key('category-${category.name}'),
       borderRadius: BorderRadius.circular(14),
@@ -44,7 +46,7 @@ class _CategoryRow extends StatelessWidget {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        category.name,
+                        s.categoryName(category.name),
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: const TextStyle(
@@ -124,12 +126,13 @@ class _CategoryDetailPage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final s = AppStrings.of(context);
     final visual = _TransactionVisual.forCategory(category.name);
     final transactions = category.transactions.take(_maxRows).toList();
     final change = category.monthTotal - category.lastMonthTotal;
     return Scaffold(
       appBar: AppBar(
-        title: Text(category.name),
+        title: Text(s.categoryName(category.name)),
         backgroundColor: AppColors.canvas,
         surfaceTintColor: Colors.transparent,
       ),
@@ -166,9 +169,7 @@ class _CategoryDetailPage extends StatelessWidget {
                         ),
                         const SizedBox(height: 7),
                         Text(
-                          '${category.monthCount} '
-                          '${category.monthCount == 1 ? 'transaction' : 'transactions'} '
-                          'this month',
+                          s.categoryHeaderCount(category.monthCount),
                           textAlign: TextAlign.center,
                           style: TextStyle(
                             color: Colors.white.withValues(alpha: .72),
@@ -184,29 +185,33 @@ class _CategoryDetailPage extends StatelessWidget {
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
                         _DetailRow(
-                          label: 'This month',
+                          label: s.thisMonth,
                           value: formatMoney(
                             category.monthTotal,
                             currency: currency,
                           ),
                         ),
                         _DetailRow(
-                          label: 'Last month',
+                          label: s.lastMonth,
                           value: category.lastMonthTotal == 0
                               ? formatMoney(0, currency: currency)
-                              : '${formatMoney(category.lastMonthTotal, currency: currency)}'
-                                    ' · this month is '
-                                    '${formatMoney(change, currency: currency)} '
-                                    '${change >= 0 ? 'higher' : 'lower'}',
+                              : s.lastMonthCompare(
+                                  formatMoney(
+                                    category.lastMonthTotal,
+                                    currency: currency,
+                                  ),
+                                  formatMoney(change, currency: currency),
+                                  change >= 0,
+                                ),
                         ),
                         _DetailRow(
-                          label: 'Monthly average',
+                          label: s.monthlyAverage,
                           value:
                               '${formatMoney(category.averageMonthly, currency: currency)}'
-                              '  (last $averageDays days)',
+                              '  ${s.lastDays(averageDays)}',
                         ),
                         _DetailRow(
-                          label: 'Share of this month’s spending',
+                          label: s.shareOfSpending,
                           value: '${(category.shareOfMonth * 100).round()}%',
                         ),
                       ],
@@ -219,12 +224,12 @@ class _CategoryDetailPage extends StatelessWidget {
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
                           Text(
-                            'Where it goes',
+                            s.whereItGoes,
                             style: Theme.of(context).textTheme.titleLarge,
                           ),
                           const SizedBox(height: 4),
                           Text(
-                            'Grouped by the bank’s transaction description.',
+                            s.groupedByDescription,
                             style: Theme.of(context).textTheme.bodyMedium,
                           ),
                           const SizedBox(height: 12),
@@ -273,24 +278,27 @@ class _CategoryDetailPage extends StatelessWidget {
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
                         Text(
-                          'Transactions',
+                          s.navTransactions,
                           style: Theme.of(context).textTheme.titleLarge,
                         ),
                         const SizedBox(height: 4),
                         Text(
                           category.transactions.length > _maxRows
-                              ? 'Latest $_maxRows of ${category.transactions.length}'
-                              : '${category.transactions.length} in the last few months',
+                              ? s.latestOf(
+                                  _maxRows,
+                                  category.transactions.length,
+                                )
+                              : s.inLastFewMonths(category.transactions.length),
                           style: Theme.of(context).textTheme.bodyMedium,
                         ),
                         const SizedBox(height: 6),
                         if (transactions.isEmpty)
-                          const Padding(
-                            padding: EdgeInsets.symmetric(vertical: 24),
+                          Padding(
+                            padding: const EdgeInsets.symmetric(vertical: 24),
                             child: Text(
-                              'No transactions in this category yet.',
+                              s.noTransactionsInCategory,
                               textAlign: TextAlign.center,
-                              style: TextStyle(color: AppColors.muted),
+                              style: const TextStyle(color: AppColors.muted),
                             ),
                           )
                         else

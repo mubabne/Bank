@@ -1,7 +1,10 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'dashboard_page.dart';
+import 'l10n/app_strings.dart';
+import 'l10n/language_controller.dart';
 import 'login_page.dart';
 import 'theme.dart';
 
@@ -19,6 +22,14 @@ Future<void> main() async {
     ),
   );
 
+  final auth = Supabase.instance.client.auth;
+  LanguageController.instance.applyUserPreference(auth.currentUser);
+  auth.onAuthStateChange.listen((data) {
+    if (data.event == AuthChangeEvent.signedIn) {
+      LanguageController.instance.applyUserPreference(data.session?.user);
+    }
+  });
+
   runApp(const BankMailApp());
 }
 
@@ -27,16 +38,21 @@ class BankMailApp extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return MaterialApp(
-      debugShowCheckedModeBanner: false,
-      title: 'Mailance',
-      theme: AppTheme.light,
-
-      home: const _AuthGate(),
-      routes: {
-        LoginPage.routeName: (context) => const LoginPage(),
-        DashboardPage.routeName: (context) => const DashboardPage(),
-      },
+    return ValueListenableBuilder<AppLanguage>(
+      valueListenable: LanguageController.instance,
+      builder: (context, language, _) => MaterialApp(
+        debugShowCheckedModeBanner: false,
+        title: 'Mailance',
+        theme: AppTheme.light,
+        locale: language.locale,
+        supportedLocales: AppStrings.supportedLocales,
+        localizationsDelegates: GlobalMaterialLocalizations.delegates,
+        home: const _AuthGate(),
+        routes: {
+          LoginPage.routeName: (context) => const LoginPage(),
+          DashboardPage.routeName: (context) => const DashboardPage(),
+        },
+      ),
     );
   }
 }

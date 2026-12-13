@@ -8,22 +8,22 @@ class AppStringsMn extends AppStrings {
     'Income' => 'Орлого',
     'Other' => 'Бусад',
     'Bank activity' => 'Банкны гүйлгээ',
-    'Dining' => 'Хоол, кофе',
+    'Dining' => 'Хоол, ундаа',
     'Groceries' => 'Хүнс',
     'Transport' => 'Тээвэр',
-    'Bills' => 'Төлбөр, ашиглалт',
+    'Bills' => 'Тогтмол төлбөр',
     'Phone & internet' => 'Утас, интернэт',
     'Shopping' => 'Худалдан авалт',
     'Health' => 'Эрүүл мэнд',
     'Education' => 'Боловсрол',
     'Entertainment' => 'Зугаа цэнгэл',
-    'Subscriptions' => 'Захиалгат үйлчилгээ',
+    'Subscriptions' => 'Үйлчилгээний захиалга',
     'Loans' => 'Зээл',
     'Fees' => 'Шимтгэл',
     'Cash' => 'Бэлэн мөнгө',
     'Transfers' => 'Шилжүүлэг',
     'Savings' => 'Хадгаламж',
-    'Own transfers' => 'Өөрийн данс хооронд',
+    'Own transfers' => 'Өөрийн данс хоорондын шилжүүлэг',
     'Invoices' => 'Нэхэмжлэл',
     'QPay payments' => 'QPay төлбөр',
     'SocialPay' => 'SocialPay',
@@ -35,7 +35,7 @@ class AppStringsMn extends AppStrings {
   @override
   String get languageTitle => 'Хэл';
   @override
-  String get languageSubtitle => 'Аппын хэлээ сонгоно уу.';
+  String get languageSubtitle => 'Аппын хэлийг сонгоно уу.';
   @override
   String get tryAgain => 'Дахин оролдох';
   @override
@@ -53,17 +53,19 @@ class AppStringsMn extends AppStrings {
   @override
   String get createYourAccount => 'Бүртгэл үүсгэх';
   @override
-  String get signInSubtitle => 'Зарлага, үлдэгдэл, сүүлийн гүйлгээгээ нэг дороос тайван харахын тулд нэвтэрнэ үү.';
+  String get signInSubtitle =>
+      'Орлого, зарлага, үлдэгдлээ хянахын тулд нэвтэрнэ үү.';
   @override
-  String get signUpSubtitle => 'Банкны гүйлгээгээ төгрөгөөр, аюулгүйгээр цэгцэлж эхлээрэй.';
+  String get signUpSubtitle =>
+      'Банкны гүйлгээгээ нэг дороос хянахын тулд бүртгүүлнэ үү.';
   @override
-  String get fullName => 'Овог нэр';
+  String get fullName => 'Овог, нэр';
   @override
   String get emailAddress => 'Имэйл хаяг';
   @override
   String get password => 'Нууц үг';
   @override
-  String get showPassword => 'Нууц үг харах';
+  String get showPassword => 'Нууц үг харуулах';
   @override
   String get hidePassword => 'Нууц үг нуух';
   @override
@@ -75,7 +77,7 @@ class AppStringsMn extends AppStrings {
   @override
   String get alreadyHaveAccount => 'Бүртгэлтэй юу?';
   @override
-  String get newToMailance => 'Mailance-д шинэ үү?';
+  String get newToMailance => 'Бүртгэлгүй юу?';
   @override
   String get isolationNote => 'Таны гүйлгээ зөвхөн таны бүртгэлд хадгалагдана.';
   @override
@@ -89,55 +91,70 @@ class AppStringsMn extends AppStrings {
   @override
   String get loginFailed => 'Нэвтэрч чадсангүй.';
   @override
-  String get accountCreatedConfirm => 'Бүртгэл үүслээ. Имэйлээ шалгаж баталгаажуулаад нэвтэрнэ үү.';
+  String get accountCreatedConfirm =>
+      'Бүртгэл үүслээ. Имэйл хаягаа баталгаажуулаад нэвтэрнэ үү.';
   @override
   String get genericError => 'Алдаа гарлаа. Дахин оролдоно уу.';
   @override
   String get enterEmailFirst => 'Эхлээд имэйл хаягаа оруулна уу.';
   @override
-  String get resetEmailSent => 'Нууц үг сэргээх имэйл илгээлээ.';
+  String get resetEmailSent =>
+      'Нууц үг сэргээх холбоосыг таны имэйлд илгээлээ.';
   @override
-  String get storyHeadline => 'Таны мөнгөний түүх,\nхүснэгтгүйгээр.';
+  String get storyHeadline => 'Санхүүгийн мэдээллээ\nнэг дороос хараарай.';
   @override
-  String get storyBody => 'Mailance таны имэйлд ирсэн банкны мэдэгдлийг аюулгүйгээр ойлгомжтой, хэрэгтэй өдөр тутмын тойм болгоно.';
+  String get storyBody =>
+      'Mailance банкны имэйл мэдэгдлээс гүйлгээг тань нэгтгэж, өдөр тутмын санхүүгийн тойм харуулна.';
   @override
-  String get availableBalanceCaps => 'БОЛОМЖИТ ҮЛДЭГДЭЛ';
+  String get availableBalanceCaps => 'АШИГЛАХ БОЛОМЖТОЙ ҮЛДЭГДЭЛ';
   @override
-  String savedSync(int transactions, int emails) => '$emails банкны имэйлээс $transactions гүйлгээ хадгаллаа.';
+  String savedSync(int transactions, int emails) =>
+      'Банкны $emails мэдэгдлээс $transactions гүйлгээ хадгаллаа.';
   @override
-  String get gmailRateLimited => 'Gmail түр хязгаарлаж байна. Нэг минут хүлээгээд дахин синк хийнэ үү.';
+  String get gmailRateLimited =>
+      'Gmail-д хүсэлт илгээх хязгаарт хүрлээ. Түр хүлээгээд дахин оролдоно уу.';
   @override
-  String gmailSyncFailed(String error) => 'Gmail синк амжилтгүй: $error';
+  String gmailSyncFailed(String error) =>
+      'Имэйлээс мэдээлэл татаж чадсангүй: $error';
   @override
-  String get loadFailed => 'Гүйлгээг ачаалж чадсангүй. Дахин оролдоно уу.';
+  String get loadFailed =>
+      'Гүйлгээний мэдээлэл татаж чадсангүй. Дахин оролдоно уу.';
   @override
   String get navOverview => 'Тойм';
   @override
   String get navTransactions => 'Гүйлгээ';
   @override
-  String get navInsights => 'Шинжилгээ';
+  String get navInsights => 'Тайлан';
   @override
   String get navAccounts => 'Данс';
   @override
   String get signOut => 'Гарах';
   @override
-  String get profile => 'Профайл';
+  String get profile => 'Миний бүртгэл';
   @override
-  String greeting(String? name, int hour) => '${hour < 12 ? 'Өглөөний мэнд' : hour < 18 ? 'Өдрийн мэнд' : 'Оройн мэнд'}${name == null ? '' : ', $name'}';
+  String greeting(String? name, int hour) =>
+      '${hour < 12
+          ? 'Өглөөний мэнд'
+          : hour < 18
+          ? 'Өдрийн мэнд'
+          : 'Оройн мэнд'}${name == null ? '' : ', $name'}';
   @override
   String get headerSubtitle => 'Өнөөдрийн санхүүгийн тойм.';
   @override
-  String get transactionsSubtitle => 'Импортолсон бүх гүйлгээгээ хайж, шалгаарай.';
+  String get transactionsSubtitle =>
+      'Татсан гүйлгээгээ хайж, дэлгэрэнгүйг хараарай.';
   @override
-  String get insightsSubtitle => 'Ангилал, мөнгө хүрэлцэх хугацаа, мөнгө хаашаа явсан.';
+  String get insightsSubtitle =>
+      'Зарлагын ангилал, мөнгө хүрэлцэх хугацаагаа хараарай.';
   @override
-  String get accountsSubtitle => 'Холбогдсон эх сурвалж ба одоогийн үлдэгдэл.';
+  String get accountsSubtitle =>
+      'Холбосон Gmail, үлдэгдэл, хуримтлалаа хараарай.';
   @override
-  String get syncInbox => 'Имэйл синк';
+  String get syncInbox => 'Шинэчлэх';
   @override
-  String get syncing => 'Синк хийж байна…';
+  String get syncing => 'Шинэчилж байна…';
   @override
-  String get connectAndSync => 'Gmail холбож синк хийх';
+  String get connectAndSync => 'Gmail холбож, мэдээлэл татах';
   @override
   String get filterAll => 'Бүгд';
   @override
@@ -145,7 +162,7 @@ class AppStringsMn extends AppStrings {
   @override
   String get filterIncome => 'Орлого';
   @override
-  String get searchHint => 'Худалдаачин эсвэл ангиллаар хайх';
+  String get searchHint => 'Гүйлгээ, ангиллаар хайх';
   @override
   String transactionCount(int count) => '$count гүйлгээ';
   @override
@@ -159,47 +176,49 @@ class AppStringsMn extends AppStrings {
   @override
   String get categories => 'Ангилал';
   @override
-  String get categoriesEmptyHint => 'Ангиллыг гүйлгээ бүрийн утгаас үүсгэдэг. Мэдээлэл гаргахын тулд имэйлээ синк хийнэ үү.';
+  String get categoriesEmptyHint =>
+      'Гүйлгээний утгаар ангиллыг тогтооно. Ангиллын дүнг харахын тулд мэдээллээ шинэчилнэ үү.';
   @override
-  String largestCategory(String name) => 'Энэ сарын хамгийн том зарлага: $name. Ангилал дээр дарж дэлгэрэнгүйг харна уу.';
+  String largestCategory(String name) =>
+      'Энэ сарын хамгийн их зарлагатай ангилал: $name. Дарж дэлгэрэнгүйг харна уу.';
   @override
   String get noSpendingData => 'Зарлагын мэдээлэл алга.';
   @override
-  String get gmailImports => 'Gmail импорт';
+  String get gmailImports => 'Gmail-ээс татсан гүйлгээ';
   @override
   String get notConnected => 'Холбогдоогүй';
   @override
   String get currentBalance => 'Одоогийн үлдэгдэл';
   @override
-  String get transactionsImported => 'Импортолсон гүйлгээ';
+  String get transactionsImported => 'Татсан гүйлгээ';
   @override
-  String get lastSynced => 'Сүүлд синк хийсэн';
+  String get lastSynced => 'Сүүлд шинэчилсэн';
   @override
-  String get never => 'Хийгээгүй';
+  String get never => 'Шинэчлээгүй';
   @override
   String get connectGmail => 'Gmail холбох';
   @override
-  String get syncNow => 'Одоо синк хийх';
+  String get syncNow => 'Одоо шинэчлэх';
   @override
-  String get mailanceProfile => 'Mailance профайл';
+  String get mailanceProfile => 'Mailance бүртгэл';
   @override
   String get signedIn => 'Нэвтэрсэн';
   @override
   String get connected => 'Холбогдсон';
   @override
-  String get offline => 'Салсан';
+  String get offline => 'Холбогдоогүй';
   @override
   String get currentBalanceCaps => 'ОДООГИЙН ҮЛДЭГДЭЛ';
   @override
-  String get hideBalance => 'Үлдэгдэл нуух';
+  String get hideBalance => 'Үлдэгдлээ нуух';
   @override
-  String get showBalance => 'Үлдэгдэл харах';
+  String get showBalance => 'Үлдэгдлээ харах';
   @override
   String get storedSecurely => 'Таны бүртгэлд аюулгүй хадгалагдсан';
   @override
   String get todayCaps => 'ӨНӨӨДӨР';
   @override
-  String acrossTransactions(int count) => '$count гүйлгээгээр';
+  String acrossTransactions(int count) => 'Нийт $count гүйлгээ';
   @override
   String get thisMonthCaps => 'ЭНЭ САР';
   @override
@@ -207,25 +226,29 @@ class AppStringsMn extends AppStrings {
   @override
   String get incomeThisMonthCaps => 'ЭНЭ САРЫН ОРЛОГО';
   @override
-  String depositsLine(int count, String today) => '$count орлого · өнөөдөр $today';
+  String depositsLine(int count, String today) =>
+      '$count орлогын гүйлгээ · өнөөдөр $today';
   @override
   String get recentTransactions => 'Сүүлийн гүйлгээ';
   @override
-  String loadedCount(int count) => '$count ачааллаа';
+  String loadedCount(int count) => '$count гүйлгээ татсан';
   @override
-  String get noSavedTransactions => 'Хадгалсан гүйлгээ алга. Gmail холбоод имэйлээ синк хийнэ үү.';
+  String get noSavedTransactions =>
+      'Бүртгэсэн гүйлгээ алга. Gmail-ээ холбоод мэдээллээ шинэчилнэ үү.';
   @override
   String get spendingThisMonth => 'Энэ сарын зарлага';
   @override
   String totalAmount(String amount) => 'Нийт $amount';
   @override
-  String get categoryTotalsAfterSync => 'Анхны синкийн дараа ангиллын дүн гарна.';
+  String get categoryTotalsAfterSync =>
+      'Мэдээллээ шинэчилсний дараа ангилал бүрийн дүн гарна.';
   @override
-  String get categoriesInfo => 'Ангиллыг гүйлгээний утгаас үүсгэдэг. Дарж дотор нь юу байгааг хараарай.';
+  String get categoriesInfo =>
+      'Гүйлгээний утгаар ангиллыг тогтооно. Ангилал дээр дарж гүйлгээг нь хараарай.';
   @override
   String get transactionDetails => 'Гүйлгээний дэлгэрэнгүй';
   @override
-  String get merchantSubject => 'Худалдаачин / гарчиг';
+  String get merchantSubject => 'Гүйлгээний нэр';
   @override
   String get category => 'Ангилал';
   @override
@@ -241,19 +264,21 @@ class AppStringsMn extends AppStrings {
   @override
   String get source => 'Эх сурвалж';
   @override
-  String get description => 'Гүйлгээний утга';
+  String get description => 'Тайлбар';
   @override
   String get emailSubject => 'Имэйлийн гарчиг';
   @override
   String get emailSender => 'Илгээгч';
   @override
-  String get emailPreview => 'Имэйлийн хэсэг';
+  String get emailPreview => 'Имэйлийн товч агуулга';
   @override
-  String get importReference => 'Импортын дугаар';
+  String get importReference => 'Эх имэйлийн дугаар';
   @override
-  String categoryRowSubtitle(int count, int percent) => 'Энэ сард $count · зарлагын $percent%';
+  String categoryRowSubtitle(int count, int percent) =>
+      '$count гүйлгээ · сарын зарлагын $percent%';
   @override
-  String categoryRowNothing(String average) => 'Энэ сард алга · дундаж $average/сар';
+  String categoryRowNothing(String average) =>
+      'Энэ сард гүйлгээгүй · дундаж $average/сар';
   @override
   String categoryHeaderCount(int count) => 'Энэ сард $count гүйлгээ';
   @override
@@ -261,7 +286,8 @@ class AppStringsMn extends AppStrings {
   @override
   String get lastMonth => 'Өмнөх сар';
   @override
-  String lastMonthCompare(String last, String difference, bool higher) => '$last · энэ сар $difference ${higher ? 'илүү' : 'бага'}';
+  String lastMonthCompare(String last, String difference, bool higher) =>
+      '$last · энэ сарын зөрүү: ${higher ? '+' : '-'}$difference';
   @override
   String get monthlyAverage => 'Сарын дундаж';
   @override
@@ -273,17 +299,18 @@ class AppStringsMn extends AppStrings {
   @override
   String get groupedByDescription => 'Банкны гүйлгээний утгаар бүлэглэв.';
   @override
-  String latestOf(int shown, int total) => 'Сүүлийн $shown (нийт $total)';
+  String latestOf(int shown, int total) =>
+      'Нийт $total гүйлгээний сүүлийн $shown';
   @override
-  String inLastFewMonths(int count) => 'Сүүлийн хэдэн сард $count';
+  String inLastFewMonths(int count) => 'Сүүлийн хэдэн сард $count гүйлгээ';
   @override
   String get noTransactionsInCategory => 'Энэ ангилалд гүйлгээ алга.';
   @override
-  String get healthDanger => 'Аюултай';
+  String get healthDanger => 'Нөөц бага';
   @override
-  String get healthCareful => 'Болгоомжтой';
+  String get healthCareful => 'Нөөц хязгаартай';
   @override
-  String get healthOkay => 'Хэвийн';
+  String get healthOkay => 'Нөөц хангалттай';
   @override
   String get healthUnknown => 'Мэдээлэл хангалтгүй';
   @override
@@ -295,53 +322,60 @@ class AppStringsMn extends AppStrings {
   @override
   String months(String count) => '$count сар';
   @override
-  String healthDangerMessage(String runway) => 'Таны мөнгө ердийн зарлагаар ердөө $runway хүрэлцэнэ. Зарлагаа танах эсвэл орлогоо нэмэх хэрэгтэй.';
+  String healthDangerMessage(String runway) =>
+      'Мөнгө хүрэлцэх тооцоолсон хугацаа: $runway. Зарлагаа багасгах эсвэл орлогоо нэмэх хэрэгтэй.';
   @override
-  String healthCarefulMessage(String runway) => 'Таны мөнгө ердийн зарлагаар ойролцоогоор $runway хүрэлцэнэ. Наад зах нь 3 сарын нөөцтэй байхыг зорь.';
+  String healthCarefulMessage(String runway) =>
+      'Мөнгө хүрэлцэх тооцоолсон хугацаа: $runway. Дор хаяж 3 сарын зарлагыг нөхөх нөөцтэй болохыг зориорой.';
   @override
-  String healthOkayMessage(String runway) => 'Таны мөнгө ердийн зарлагаар ойролцоогоор $runway хүрэлцэнэ. Энэ бол сайн нөөц.';
+  String healthOkayMessage(String runway) =>
+      'Мөнгө хүрэлцэх тооцоолсон хугацаа: $runway. Таны нөөц 3 ба түүнээс дээш сарын зарлагыг нөхөхөөр байна.';
   @override
-  String get healthNoBalanceMessage => 'Үлдэгдлээ харуулахын тулд имэйлээ синк хийнэ үү.';
+  String get healthNoBalanceMessage =>
+      'Үлдэгдлээ харахын тулд мэдээллээ шинэчилнэ үү.';
   @override
-  String get healthNoHistoryMessage => 'Зарлагын түүх хангалтгүй байна. Мөнгө хэр удаан хүрэлцэхийг харахын тулд имэйлээ синк хийнэ үү.';
+  String get healthNoHistoryMessage =>
+      'Зарлагын түүх хангалтгүй байна. Мөнгө хүрэлцэх хугацааг тооцохын тулд мэдээллээ шинэчилнэ үү.';
   @override
   String get financialHealthCaps => 'САНХҮҮГИЙН БАЙДАЛ';
   @override
-  String get ofRunway => 'хүрэлцэнэ';
+  String get ofRunway => 'хүрэлцэх хугацаа';
   @override
-  String runwayLine(String runway) => '$runway хүрэлцэнэ';
+  String runwayLine(String runway) => 'Хүрэлцэх хугацаа: $runway';
   @override
   String get avgSpendingShort => 'Сарын дундаж зарлага';
   @override
-  String get moneyAvailable => 'Боломжит мөнгө';
+  String get moneyAvailable => 'Ашиглах боломжтой мөнгө';
   @override
-  String get leftAfterThisMonth => 'Сарын эцэст үлдэх';
+  String get leftAfterThisMonth => 'Сарын эцсийн тооцоолсон үлдэгдэл';
   @override
-  String get paceTooEarly => 'Сарын эхэн тул хэлэхэд эрт байна';
+  String get paceTooEarly =>
+      'Харьцуулахад сарын эхний мэдээлэл хангалтгүй байна';
   @override
-  String get paceSame => 'Ердийнхтэй ойролцоо';
+  String get paceSame => 'Ердийн зарлагатай ойролцоо';
   @override
-  String paceFaster(int percent) => 'Ердийнхөөс $percent% хурдан';
+  String paceFaster(int percent) => 'Ердийнхөөс $percent%-иар их зарцуулсан';
   @override
-  String paceSlower(int percent) => 'Ердийнхөөс $percent% удаан';
+  String paceSlower(int percent) => 'Ердийнхөөс $percent%-иар бага зарцуулсан';
   @override
   String get financialHealth => 'Санхүүгийн байдал';
   @override
   String get bankBalanceFromEmails => 'Банкны үлдэгдэл (имэйлээс)';
   @override
-  String get savingsAccounts => 'Хадгаламжийн данс';
+  String get savingsAccounts => 'Хуримтлал';
   @override
-  String avgSpendingPerMonth(int days) => 'Сарын дундаж зарлага (сүүлийн $days хоног)';
+  String avgSpendingPerMonth(int days) =>
+      'Сарын дундаж зарлага (сүүлийн $days хоног)';
   @override
   String get avgSpendingPerDay => 'Өдрийн дундаж зарлага';
   @override
-  String get spentThisMonthSoFar => 'Энэ сард одоогоор зарцуулсан';
+  String get spentThisMonthSoFar => 'Энэ сард зарцуулсан дүн';
   @override
-  String get spendingPace => 'Энэ сарын зарлагын хурд';
+  String get spendingPace => 'Ердийн зарлагатай харьцуулбал';
   @override
-  String get expectedRestOfMonth => 'Сарын үлдсэн хугацааны хүлээгдэж буй зарлага';
+  String get expectedRestOfMonth => 'Сар дуустал гарах зарлага (тооцоолол)';
   @override
-  String get moneyLastsUntil => 'Мөнгө дуусах өдөр';
+  String get moneyLastsUntil => 'Мөнгө хүрэлцэх тооцоолсон огноо';
   @override
   String get moreThanThreeYears => '3-аас дээш жил';
   @override
@@ -349,73 +383,89 @@ class AppStringsMn extends AppStrings {
   @override
   String get howItIsWorkedOut => 'Хэрхэн тооцдог вэ';
   @override
-  String get howRunway => 'Хүрэлцэх хугацаа = боломжит мөнгө ÷ сарын дундаж зарлага.';
+  String get howRunway =>
+      'Мөнгө хүрэлцэх хугацаа (сараар) = ашиглах боломжтой мөнгө ÷ сарын дундаж зарлага.';
   @override
-  String get howAvailable => 'Боломжит мөнгө = банкны имэйлээс авсан сүүлийн үлдэгдэл + Mailance дахь хадгаламжийн данс.';
+  String get howAvailable =>
+      'Ашиглах боломжтой мөнгө = банкны мэдэгдлээс авсан сүүлийн үлдэгдэл + бүртгэсэн хуримтлалын нийт үлдэгдэл.';
   @override
-  String get howAverage => 'Дундаж зарлагыг сүүлийн 90 хүртэлх хоногийн зарлагаар тооцно. Хадгаламж руу болон өөрийн данс хооронд шилжүүлсэн мөнгийг зарлагад тооцохгүй.';
+  String get howAverage =>
+      'Дундаж зарлагыг хамгийн ихдээ сүүлийн 90 хоногийн мэдээллээр тооцно. Хадгаламж руу болон өөрийн данс хооронд шилжүүлсэн дүнг зарлагад оруулахгүй.';
   @override
-  String get thresholdDanger => '1 сараас бага · Аюултай';
+  String get thresholdDanger => '1 сараас бага · Нөөц бага';
   @override
-  String get thresholdCareful => '1–3 сар · Болгоомжтой';
+  String get thresholdCareful => '1 сараас 3 сар хүрэхгүй · Нөөц хязгаартай';
   @override
-  String get thresholdOkay => '3+ сар · Хэвийн';
+  String get thresholdOkay => '3 сар ба түүнээс дээш · Нөөц хангалттай';
   @override
-  String percentGoalLine(String percent) => 'Сар бүр орлогын $percent%-ийг хуримтлуулах';
+  String percentGoalLine(String percent) =>
+      'Сарын дундаж орлогын $percent%-ийг хуримтлуулах';
   @override
-  String get syncIncomeForTarget => 'Энэ сарын зорилтыг тооцохын тулд орлогоо синк хийнэ үү';
+  String get syncIncomeForTarget =>
+      'Сарын зорилтот дүнг тооцохын тулд мэдээллээ шинэчилнэ үү';
   @override
-  String monthlyTargetReached(String saved) => 'Сарын зорилт биелсэн · энэ сард $saved';
+  String monthlyTargetReached(String saved) =>
+      'Сарын зорилт биелсэн · энэ сард $saved хуримтлуулсан';
   @override
-  String savedOfTarget(String saved, String target) => 'Энэ сард $saved / $target';
+  String savedOfTarget(String saved, String target) =>
+      'Энэ сард $saved / $target';
   @override
-  String amountGoalLine(String goal, String? date) => 'Зорилго $goal${date == null ? '' : ' · $date гэхэд'}';
+  String amountGoalLine(String goal, String? date) =>
+      'Зорилтот дүн: $goal${date == null ? '' : ' · $date гэхэд'}';
   @override
-  String get goalReached => 'Зорилго биелсэн';
+  String get goalReached => 'Зорилт биелсэн';
   @override
-  String percentReached(int percent) => '$percent% биелсэн';
+  String percentReached(int percent) => 'Зорилтын $percent% биелсэн';
   @override
-  String get targetDatePassed => 'хугацаа өнгөрсөн';
+  String get targetDatePassed => 'зорилтот хугацаа өнгөрсөн';
   @override
-  String savePerMonth(String amount) => 'сард $amount хадгалах';
+  String savePerMonth(String amount) => 'сард $amount хуримтлуулах';
   @override
-  String get setGoalAndTrack => 'Зорилго тавьж, явцаа хянаарай.';
+  String get setGoalAndTrack =>
+      'Хуримтлалын зорилгоо тодорхойлж, явцыг нь хянаарай.';
   @override
-  String savedInAccounts(String total, int count) => '$count дансанд нийт $total';
+  String savedInAccounts(String total, int count) =>
+      '$count хуримтлалд нийт $total';
   @override
   String get newButton => 'Шинэ';
   @override
-  String get savingsSetupNeeded => 'Хадгаламжийн хэсэгт өгөгдлийн санг нэг удаа шинэчлэх шаардлагатай. Supabase-ийн SQL Editor дээр supabase/migrations/20261213_savings_accounts.sql-г ажиллуулаад «Дахин шалгах» дээр дарна уу.';
+  String get savingsSetupNeeded =>
+      'Хуримтлалын хэсэгт өгөгдлийн санг нэг удаа шинэчлэх шаардлагатай. Supabase-ийн SQL Editor-т supabase/migrations/20261213_savings_accounts.sql файлын кодыг ажиллуулаад «Дахин шалгах» дээр дарна уу.';
   @override
   String get checkAgain => 'Дахин шалгах';
   @override
-  String get noSavingsYet => 'Хадгаламжийн данс алга. Зорилтот дүн эсвэл орлогын хувиар нэгийг үүсгээрэй.';
+  String get noSavingsYet =>
+      'Хуримтлал үүсгээгүй байна. Зорилтот дүн эсвэл сарын дундаж орлогын хувиар зорилгоо тохируулаарай.';
   @override
-  String get enterPercentage => 'Хувиа оруулна уу';
+  String get enterPercentage => '0-ээс их хувь оруулна уу';
   @override
-  String get enterTargetAmount => 'Зорилтот дүнгээ оруулна уу';
+  String get enterTargetAmount => '0-ээс их зорилтот дүн оруулна уу';
   @override
-  String get percentRange => '1-ээс 100 хүртэлх тоо оруулна уу';
+  String get percentRange => '0-ээс их, 100-аас хэтрэхгүй хувь оруулна уу';
   @override
-  String get enterAmountOrEmpty => 'Дүн оруулах эсвэл хоосон орхино уу';
+  String get enterAmountOrEmpty => '0-ээс багагүй дүн оруулна уу';
   @override
-  String get reachGoalBy => 'Зорилгодоо хүрэх огноо';
+  String get reachGoalBy => 'Зорилгодоо хүрэх огноог сонгоно уу';
   @override
-  String get runSavingsUpdateFirst => 'Эхлээд Supabase дээр хадгаламжийн шинэчлэлийг ажиллуулна уу.';
+  String get runSavingsUpdateFirst =>
+      'Эхлээд Supabase дээр хуримтлалын өгөгдлийн сангийн шинэчлэлийг ажиллуулна уу.';
   @override
-  String get couldNotCreateSavings => 'Хадгаламжийн данс үүсгэж чадсангүй. Дахин оролдоно уу.';
+  String get couldNotCreateSavings =>
+      'Хуримтлал үүсгэж чадсангүй. Дахин оролдоно уу.';
   @override
-  String percentHelpWithIncome(String income) => 'Сар бүр таны хадгалсан дүнг дундаж орлогын ($income/сар) энэ хувьтай харьцуулна.';
+  String percentHelpWithIncome(String income) =>
+      'Сонгосон хувийг сарын дундаж орлогоос ($income) тооцно.';
   @override
-  String get percentHelpNoIncome => 'Сар бүр таны хадгалсан дүнг орлогын энэ хувьтай харьцуулна. Синк хийсэн имэйлд орлого гарсны дараа тооцоолно.';
+  String get percentHelpNoIncome =>
+      'Орлогын мэдээлэлтэй болсны дараа сарын зорилтот дүнг тооцно.';
   @override
-  String get newSavingsAccount => 'Шинэ хадгаламжийн данс';
+  String get newSavingsAccount => 'Шинэ хуримтлал';
   @override
   String get name => 'Нэр';
   @override
   String get savingsNameHint => 'Нөөц сан, шинэ зөөврийн компьютер…';
   @override
-  String get giveItAName => 'Нэр өгнө үү';
+  String get giveItAName => 'Хуримтлалын нэрийг оруулна уу';
   @override
   String get goal => 'Зорилго';
   @override
@@ -423,55 +473,57 @@ class AppStringsMn extends AppStrings {
   @override
   String get percentOfIncomeShort => 'Орлогын %';
   @override
-  String get percentOfMonthlyIncome => 'Сарын орлогын хувь';
+  String get percentOfMonthlyIncome => 'Сарын дундаж орлогын хувь';
   @override
-  String get addTargetDate => 'Хугацаа нэмэх (заавал биш)';
+  String get addTargetDate => 'Зорилтот огноо нэмэх (заавал биш)';
   @override
-  String reachItBy(String date) => '$date гэхэд хүрэх';
+  String reachItBy(String date) => 'Зорилтот огноо: $date';
   @override
   String get removeDate => 'Огноо хасах';
   @override
-  String get alreadySaved => 'Одоо байгаа хадгаламж (заавал биш)';
+  String get alreadySaved => 'Хуримтлуулсан дүн (заавал биш)';
   @override
-  String get createSavingsAccount => 'Хадгаламжийн данс үүсгэх';
+  String get createSavingsAccount => 'Хуримтлал үүсгэх';
   @override
-  String get addMoney => 'Мөнгө нэмэх';
+  String get addMoney => 'Орлого бүртгэх';
   @override
-  String get withdraw => 'Мөнгө авах';
+  String get withdraw => 'Зарлага бүртгэх';
   @override
-  String get depositNote => 'Хадгаламжид хийсэн';
+  String get depositNote => 'Хуримтлалд нэмсэн';
   @override
-  String get withdrawalNote => 'Хадгаламжаас авсан';
+  String get withdrawalNote => 'Хуримтлалаас хассан';
   @override
   String get startingAmountNote => 'Эхний үлдэгдэл';
   @override
   String get couldNotSave => 'Хадгалж чадсангүй. Дахин оролдоно уу.';
   @override
-  String get deleteSavingsTitle => 'Хадгаламжийн дансыг устгах уу?';
+  String get deleteSavingsTitle => 'Хуримтлалыг устгах уу?';
   @override
-  String deleteSavingsBody(String name) => '“$name” болон түүний түүх устна. Буцаах боломжгүй.';
+  String deleteSavingsBody(String name) =>
+      '«$name» хуримтлал болон бүх бүртгэл нь устна. Энэ үйлдлийг буцаах боломжгүй.';
   @override
   String get couldNotDelete => 'Устгаж чадсангүй. Дахин оролдоно уу.';
   @override
-  String get deleteSavingsTooltip => 'Хадгаламжийн данс устгах';
+  String get deleteSavingsTooltip => 'Хуримтлал устгах';
   @override
   String get thisMonthsTarget => 'Энэ сарын зорилт';
   @override
   String get waitingForIncome => 'Орлогын мэдээлэл хүлээж байна';
   @override
-  String get savedThisMonth => 'Энэ сард хадгалсан';
+  String get savedThisMonth => 'Энэ сард хуримтлуулсан';
   @override
-  String get neededPerMonth => 'Хугацаандаа хүрэхэд сард шаардлагатай';
+  String get neededPerMonth => 'Сар бүр хуримтлуулах дүн';
   @override
   String get created => 'Үүсгэсэн';
   @override
-  String get history => 'Түүх';
+  String get history => 'Бүртгэлийн түүх';
   @override
-  String get nothingAddedYet => 'Одоогоор юу ч нэмээгүй. «Мөнгө нэмэх» дээр дарж эхлээрэй.';
+  String get nothingAddedYet =>
+      'Бүртгэл алга. «Орлого бүртгэх» дээр дарж эхлээрэй.';
   @override
   String get enterAmountAboveZero => '0-ээс их дүн оруулна уу';
   @override
-  String onlyHaveInAccount(String maximum) => 'Энэ дансанд ердөө $maximum байна';
+  String onlyHaveInAccount(String maximum) => 'Үлдэгдэл хүрэлцэхгүй ($maximum)';
   @override
   String get amount => 'Дүн';
   @override

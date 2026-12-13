@@ -52,12 +52,15 @@ void main() {
   test('translates category names', () {
     const english = Locale('en');
     const mongolian = Locale('mn');
-    expect(AppStrings.forLocale(english).categoryName('Groceries'), 'Groceries');
+    expect(
+      AppStrings.forLocale(english).categoryName('Groceries'),
+      'Groceries',
+    );
     expect(AppStrings.forLocale(mongolian).categoryName('Groceries'), 'Хүнс');
     expect(AppStrings.forLocale(mongolian).categoryName('Unknown'), 'Unknown');
     expect(
       AppStrings.forLocale(mongolian).savingsNote('Deposit', deposit: true),
-      'Хадгаламжид хийсэн',
+      'Хуримтлалд нэмсэн',
     );
   });
 

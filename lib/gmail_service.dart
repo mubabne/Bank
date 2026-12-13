@@ -6,6 +6,7 @@ import 'package:google_sign_in/google_sign_in.dart';
 import 'package:googleapis/gmail/v1.dart';
 
 import 'bank_transaction.dart';
+import 'categorizer.dart';
 
 const gmailReadonlyScope = 'https://www.googleapis.com/auth/gmail.readonly';
 
@@ -96,8 +97,6 @@ class GmailService {
       );
     }
 
-    // One search call (Gmail allows up to 500 results per page): searches
-    // count against the per-user "Total Query Cost" quota.
     final messageRefs = <Message>[];
     String? pageToken;
     do {
@@ -170,8 +169,6 @@ class GmailService {
     return message.contains('quota') || message.contains('rate limit');
   }
 
-  /// Retries Gmail calls rejected for rate/quota limits with exponential
-  /// backoff (2s, 4s, 8s, 16s) before giving up.
   static Future<T> _withRateLimitRetry<T>(Future<T> Function() call) async {
     for (var attempt = 0; ; attempt++) {
       try {
@@ -217,14 +214,21 @@ class GmailService {
       return _ParsedBankMessage(balance: balance, observedAt: date);
     }
 
-    final lower = searchable.toLowerCase();
     final income = parsed.$2;
+    final bankDescription =
+        TransactionCategorizer.descriptionFromEmail(snippet) ??
+        _findDescription(searchable);
     final transaction = BankTransaction(
       gmailMessageId: message.id ?? '${date.microsecondsSinceEpoch}',
-      title: _findDescription(searchable) ??
+      title:
+          bankDescription ??
           (subject.isEmpty ? 'Golomt Bank' : subject.trim()),
       description: _cleanSender(sender),
-      category: income ? 'Income' : _categoryFor(lower),
+      category: TransactionCategorizer.categorize(
+        isIncome: income,
+        description: bankDescription ?? '',
+        emailText: '$subject\n$snippet',
+      ),
       date: date,
       amount: income ? parsed.$1 : -parsed.$1,
       currency: 'MNT',
@@ -332,26 +336,6 @@ class GmailService {
     return (angle == -1 ? sender : sender.substring(0, angle))
         .replaceAll('"', '')
         .trim();
-  }
-
-  static String _categoryFor(String text) {
-    if (RegExp(
-      r'coffee|cafe|restaurant|food|dining|кофе|ресторан|хоол',
-    ).hasMatch(text)) {
-      return 'Dining';
-    }
-    if (RegExp(r'market|grocery|supermarket|дэлгүүр|хүнс').hasMatch(text)) {
-      return 'Groceries';
-    }
-    if (RegExp(
-      r'taxi|uber|bus|metro|fuel|transport|такси|шатахуун|автобус',
-    ).hasMatch(text)) {
-      return 'Transport';
-    }
-    if (RegExp(r'rent|mortgage|utility|electric|internet').hasMatch(text)) {
-      return 'Bills';
-    }
-    return 'Bank activity';
   }
 
   static final _transactionAmountPattern = RegExp(

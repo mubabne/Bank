@@ -4,10 +4,17 @@ import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'bank_transaction.dart';
+import 'finance_insights.dart';
 import 'gmail_service.dart';
 import 'login_page.dart';
+import 'savings_account.dart';
+import 'savings_repository.dart';
 import 'theme.dart';
 import 'transaction_repository.dart';
+
+part 'dashboard/category_pages.dart';
+part 'dashboard/health_view.dart';
+part 'dashboard/savings_views.dart';
 
 class DashboardPage extends StatefulWidget {
   const DashboardPage({super.key});
@@ -222,7 +229,7 @@ class _DashboardPageState extends State<DashboardPage> {
       2 => [
         const _PageHeading(
           title: 'Insights',
-          subtitle: 'See where your money went this month.',
+          subtitle: 'Your categories, your runway, and where money went.',
         ),
         const SizedBox(height: 24),
         _InsightsPage(snapshot: snapshot),
@@ -233,7 +240,11 @@ class _DashboardPageState extends State<DashboardPage> {
           subtitle: 'Your connected sources and current balances.',
         ),
         const SizedBox(height: 24),
-        _AccountsPage(snapshot: snapshot, onSync: _syncing ? null : _syncInbox),
+        _AccountsPage(
+          snapshot: snapshot,
+          onSync: _syncing ? null : _syncInbox,
+          onSavingsChanged: _loadDashboard,
+        ),
       ],
       _ => [
         header,
@@ -244,6 +255,11 @@ class _DashboardPageState extends State<DashboardPage> {
           snapshot: snapshot,
           onToggleBalance: () =>
               setState(() => _balanceVisible = !_balanceVisible),
+        ),
+        const SizedBox(height: 18),
+        _HealthCard(
+          health: snapshot.insights.health,
+          currency: snapshot.balanceCurrency,
         ),
         const SizedBox(height: 24),
         _ActivityLayout(desktop: desktop, snapshot: snapshot),
@@ -396,11 +412,11 @@ class _InsightsPage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final income = snapshot.monthIncome;
-    final sortedCategories = snapshot.categorySpending.entries.toList()
-      ..sort((a, b) => b.value.compareTo(a.value));
-    final topCategory = sortedCategories.isEmpty
+    final insights = snapshot.insights;
+    final categories = insights.categories;
+    final topCategory = insights.thisMonth.isEmpty
         ? null
-        : sortedCategories.first;
+        : insights.thisMonth.first;
     final net = income - snapshot.monthSpent;
 
     return Column(
@@ -464,23 +480,30 @@ class _InsightsPage extends StatelessWidget {
           },
         ),
         const SizedBox(height: 18),
+        _HealthCard(
+          health: insights.health,
+          currency: snapshot.balanceCurrency,
+        ),
+        const SizedBox(height: 18),
         _CardShell(
           child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               Text(
-                'Spending by category',
+                'Categories',
                 style: Theme.of(context).textTheme.titleLarge,
               ),
               const SizedBox(height: 6),
               Text(
                 topCategory == null
-                    ? 'Sync transactions to build your breakdown.'
-                    : '${topCategory.key} is your largest category this month.',
+                    ? 'Categories are built from each transaction’s '
+                          'description. Sync your inbox to fill them in.'
+                    : '${topCategory.name} is your largest category this '
+                          'month. Tap a category to open it.',
                 style: Theme.of(context).textTheme.bodyMedium,
               ),
-              const SizedBox(height: 24),
-              if (sortedCategories.isEmpty)
+              const SizedBox(height: 14),
+              if (categories.isEmpty)
                 const Padding(
                   padding: EdgeInsets.symmetric(vertical: 24),
                   child: Center(
@@ -491,21 +514,12 @@ class _InsightsPage extends StatelessWidget {
                   ),
                 )
               else
-                ...sortedCategories.map(
-                  (item) => _SpendingBar(
-                    label: item.key,
-                    amount: formatMoney(
-                      item.value,
-                      currency: snapshot.balanceCurrency,
-                    ),
-                    value: snapshot.monthSpent == 0
-                        ? 0
-                        : (item.value / snapshot.monthSpent).clamp(0, 1),
-                    color: item == topCategory
-                        ? AppColors.primary
-                        : const Color(0xFF9DB9AE),
+                for (final category in categories)
+                  _CategoryRow(
+                    category: category,
+                    currency: snapshot.balanceCurrency,
+                    averageDays: insights.health.daysOfData,
                   ),
-                ),
             ],
           ),
         ),
@@ -574,10 +588,15 @@ class _InsightMetric extends StatelessWidget {
 }
 
 class _AccountsPage extends StatelessWidget {
-  const _AccountsPage({required this.snapshot, required this.onSync});
+  const _AccountsPage({
+    required this.snapshot,
+    required this.onSync,
+    required this.onSavingsChanged,
+  });
 
   final DashboardSnapshot snapshot;
   final VoidCallback? onSync;
+  final Future<void> Function() onSavingsChanged;
 
   @override
   Widget build(BuildContext context) {
@@ -657,6 +676,8 @@ class _AccountsPage extends StatelessWidget {
             ],
           ),
         ),
+        const SizedBox(height: 18),
+        _SavingsSection(snapshot: snapshot, onChanged: onSavingsChanged),
         const SizedBox(height: 18),
         _CardShell(
           child: Row(
@@ -1385,8 +1406,7 @@ class _ActivityLayout extends StatelessWidget {
           Expanded(
             flex: 7,
             child: _SpendingPanel(
-              categorySpending: snapshot.categorySpending,
-              monthSpent: snapshot.monthSpent,
+              insights: snapshot.insights,
               currency: snapshot.balanceCurrency,
             ),
           ),
@@ -1398,8 +1418,7 @@ class _ActivityLayout extends StatelessWidget {
         _TransactionsPanel(transactions: snapshot.transactions),
         const SizedBox(height: 18),
         _SpendingPanel(
-          categorySpending: snapshot.categorySpending,
-          monthSpent: snapshot.monthSpent,
+          insights: snapshot.insights,
           currency: snapshot.balanceCurrency,
         ),
       ],
@@ -1489,6 +1508,86 @@ class _TransactionVisual {
         Icons.directions_bus_outlined,
         const Color(0xFFE7EBF7),
         const Color(0xFF526A9B),
+      ),
+      'Bills' => (
+        Icons.receipt_outlined,
+        const Color(0xFFF3ECDD),
+        const Color(0xFF8A6A2B),
+      ),
+      'Phone & internet' => (
+        Icons.wifi_rounded,
+        const Color(0xFFE3F0F5),
+        const Color(0xFF2F6E86),
+      ),
+      'Shopping' => (
+        Icons.shopping_bag_outlined,
+        const Color(0xFFF5E6EF),
+        const Color(0xFF9A4A78),
+      ),
+      'Health' => (
+        Icons.local_pharmacy_outlined,
+        const Color(0xFFFBE7E4),
+        AppColors.coral,
+      ),
+      'Education' => (
+        Icons.school_outlined,
+        const Color(0xFFE9E6F5),
+        const Color(0xFF5E52A0),
+      ),
+      'Entertainment' => (
+        Icons.movie_outlined,
+        const Color(0xFFF0E6F7),
+        const Color(0xFF7D4FA6),
+      ),
+      'Subscriptions' => (
+        Icons.autorenew_rounded,
+        const Color(0xFFE6EEF7),
+        const Color(0xFF46679A),
+      ),
+      'Loans' => (
+        Icons.request_quote_outlined,
+        const Color(0xFFF6E8E0),
+        const Color(0xFF9B5A36),
+      ),
+      'Fees' => (
+        Icons.percent_rounded,
+        const Color(0xFFEDEDEA),
+        const Color(0xFF6B6B66),
+      ),
+      'Cash' => (
+        Icons.payments_outlined,
+        const Color(0xFFE7F1E4),
+        const Color(0xFF4F7A3E),
+      ),
+      'Transfers' => (
+        Icons.swap_horiz_rounded,
+        const Color(0xFFE7EBF7),
+        const Color(0xFF526A9B),
+      ),
+      'Savings' => (
+        Icons.savings_outlined,
+        AppColors.mint,
+        AppColors.primaryDark,
+      ),
+      'Own transfers' => (
+        Icons.sync_alt_rounded,
+        AppColors.mint,
+        AppColors.primaryDark,
+      ),
+      'Invoices' => (
+        Icons.description_outlined,
+        const Color(0xFFF3ECDD),
+        const Color(0xFF8A6A2B),
+      ),
+      'QPay payments' => (
+        Icons.qr_code_2_rounded,
+        const Color(0xFFE3F0F5),
+        const Color(0xFF2F6E86),
+      ),
+      'SocialPay' => (
+        Icons.phone_android_rounded,
+        const Color(0xFFE6EEF7),
+        const Color(0xFF46679A),
       ),
       _ => (
         Icons.account_balance_wallet_outlined,
@@ -1580,21 +1679,17 @@ class _TransactionRow extends StatelessWidget {
 }
 
 class _SpendingPanel extends StatelessWidget {
-  const _SpendingPanel({
-    required this.categorySpending,
-    required this.monthSpent,
-    required this.currency,
-  });
+  const _SpendingPanel({required this.insights, required this.currency});
 
-  final Map<String, double> categorySpending;
-  final double monthSpent;
+  final FinanceInsights insights;
   final String currency;
 
   @override
   Widget build(BuildContext context) {
+    final categories = insights.thisMonth.take(5).toList();
     return _CardShell(
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Text(
             'Spending this month',
@@ -1602,11 +1697,11 @@ class _SpendingPanel extends StatelessWidget {
           ),
           const SizedBox(height: 6),
           Text(
-            '${formatMoney(monthSpent, currency: currency)} total',
+            '${formatMoney(insights.monthSpendingTotal, currency: currency)} total',
             style: const TextStyle(color: AppColors.muted, fontSize: 13),
           ),
-          const SizedBox(height: 25),
-          if (categorySpending.isEmpty)
+          const SizedBox(height: 14),
+          if (categories.isEmpty)
             const Padding(
               padding: EdgeInsets.symmetric(vertical: 24),
               child: Text(
@@ -1615,25 +1710,13 @@ class _SpendingPanel extends StatelessWidget {
               ),
             )
           else
-            ...categorySpending.entries.take(5).toList().indexed.map((entry) {
-              const colors = [
-                AppColors.primary,
-                Color(0xFFD8A048),
-                Color(0xFF6D7EB5),
-                AppColors.coral,
-                Color(0xFF7D6AA5),
-              ];
-              final item = entry.$2;
-              return _SpendingBar(
-                label: item.key,
-                amount: formatMoney(item.value, currency: currency),
-                value: monthSpent == 0
-                    ? 0
-                    : (item.value / monthSpent).clamp(0, 1),
-                color: colors[entry.$1 % colors.length],
-              );
-            }),
-          const SizedBox(height: 4),
+            for (final category in categories)
+              _CategoryRow(
+                category: category,
+                currency: currency,
+                averageDays: insights.health.daysOfData,
+              ),
+          const SizedBox(height: 10),
           Container(
             padding: const EdgeInsets.all(14),
             decoration: BoxDecoration(
@@ -1646,7 +1729,8 @@ class _SpendingPanel extends StatelessWidget {
                 SizedBox(width: 10),
                 Expanded(
                   child: Text(
-                    'Totals include saved expense transactions from this month.',
+                    'Categories come from each transaction’s description. '
+                    'Tap one to see what’s inside.',
                     style: TextStyle(
                       color: AppColors.primaryDark,
                       fontSize: 12,
@@ -1658,55 +1742,6 @@ class _SpendingPanel extends StatelessWidget {
               ],
             ),
           ),
-        ],
-      ),
-    );
-  }
-}
-
-class _SpendingBar extends StatelessWidget {
-  const _SpendingBar({
-    required this.label,
-    required this.amount,
-    required this.value,
-    required this.color,
-  });
-
-  final String label;
-  final String amount;
-  final double value;
-  final Color color;
-
-  @override
-  Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 19),
-      child: Column(
-        children: [
-          Row(
-            children: [
-              Expanded(
-                child: Text(
-                  label,
-                  style: const TextStyle(
-                    color: AppColors.ink,
-                    fontSize: 13,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-              ),
-              Text(
-                amount,
-                style: const TextStyle(
-                  color: AppColors.ink,
-                  fontSize: 13,
-                  fontWeight: FontWeight.w700,
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 8),
-          _TinyProgress(value: value, color: color),
         ],
       ),
     );

@@ -1,7 +1,11 @@
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'bank_transaction.dart';
+import 'categorizer.dart';
+import 'finance_insights.dart';
 import 'gmail_service.dart';
+import 'savings_account.dart';
+import 'savings_repository.dart';
 
 class DashboardSnapshot {
   const DashboardSnapshot({
@@ -18,7 +22,12 @@ class DashboardSnapshot {
     this.balanceCurrency = 'MNT',
     this.lastSyncedAt,
     this.lastSearchQuery,
-  });
+    this.history = const [],
+    this.savingsAccounts = const [],
+    this.savingsSetupNeeded = false,
+    this.savingsError,
+    FinanceInsights? insights,
+  }) : _insights = insights;
 
   final List<BankTransaction> transactions;
   final Map<String, double> categorySpending;
@@ -33,6 +42,18 @@ class DashboardSnapshot {
   final int monthIncomeCount;
   final DateTime? lastSyncedAt;
   final String? lastSearchQuery;
+
+  final List<BankTransaction> history;
+  final List<SavingsAccount> savingsAccounts;
+
+  final bool savingsSetupNeeded;
+  final String? savingsError;
+  final FinanceInsights? _insights;
+
+  FinanceInsights get insights => _insights ?? FinanceInsights.empty();
+
+  double get savingsTotal =>
+      savingsAccounts.fold<double>(0, (sum, account) => sum + account.balance);
 }
 
 class TransactionRepository {
@@ -54,29 +75,33 @@ class TransactionRepository {
     final now = DateTime.now();
     final monthStart = DateTime(now.year, now.month);
     final todayStart = DateTime(now.year, now.month, now.day);
+    final historyStart = DateTime(now.year, now.month - 3);
     final results = await Future.wait<dynamic>([
       _client
           .from('transactions')
-          .select(
-            'id,gmail_message_id,merchant_name,description,amount,currency,'
-            'category,transacted_at,source,email_subject,email_sender,email_snippet',
-          )
+          .select(_transactionColumns)
           .order('transacted_at', ascending: false)
           .limit(50),
       _client.rpc('get_dashboard_summary'),
-      _client.rpc('get_monthly_category_spending'),
+      _client
+          .from('transactions')
+          .select(_transactionColumns)
+          .eq('user_id', user.id)
+          .gte('transacted_at', historyStart.toUtc().toIso8601String())
+          .order('transacted_at', ascending: false)
+          .limit(1000),
       _client
           .from('sync_state')
           .select('search_query')
           .maybeSingle()
           .catchError((_) => null),
-      // Every income transaction this month, not just the 50 most recent rows.
       _client
           .from('transactions')
           .select('amount,transacted_at')
           .eq('user_id', user.id)
           .gt('amount', 0)
           .gte('transacted_at', monthStart.toUtc().toIso8601String()),
+      _loadSavings(),
     ]);
 
     final incomeRows = (results[4] as List).cast<Map<String, dynamic>>();
@@ -91,21 +116,40 @@ class TransactionRepository {
 
     final transactionRows = (results[0] as List).cast<Map<String, dynamic>>();
     final summaryRows = (results[1] as List).cast<Map<String, dynamic>>();
-    final categoryRows = (results[2] as List).cast<Map<String, dynamic>>();
+    final historyRows = (results[2] as List).cast<Map<String, dynamic>>();
     final syncState = results[3] as Map<String, dynamic>?;
+    final savings = results[5] as _SavingsLoad;
     final summary = summaryRows.isEmpty
         ? const <String, dynamic>{}
         : summaryRows.first;
 
+    final currentBalance = summary['current_balance'] == null
+        ? null
+        : _asDouble(summary['current_balance']);
+    final history = historyRows.map(_categorizedFromDatabase).toList();
+    final savingsTotal = savings.accounts.fold<double>(
+      0,
+      (sum, account) => sum + account.balance,
+    );
+    final insights = FinanceInsights.compute(
+      history: history,
+      bankBalance: currentBalance,
+      savingsTotal: savingsTotal,
+      now: now,
+    );
+
     return DashboardSnapshot(
-      transactions: transactionRows.map(BankTransaction.fromDatabase).toList(),
+      transactions: transactionRows.map(_categorizedFromDatabase).toList(),
       categorySpending: {
-        for (final row in categoryRows)
-          row['category'] as String? ?? 'Other': _asDouble(row['total']),
+        for (final category in insights.thisMonth)
+          category.name: category.monthTotal,
       },
-      currentBalance: summary['current_balance'] == null
-          ? null
-          : _asDouble(summary['current_balance']),
+      history: history,
+      insights: insights,
+      savingsAccounts: savings.accounts,
+      savingsSetupNeeded: savings.setupNeeded,
+      savingsError: savings.error,
+      currentBalance: currentBalance,
       balanceCurrency: summary['balance_currency'] as String? ?? 'MNT',
       todaySpent: _asDouble(summary['today_spent']),
       todayTransactionCount: _asInt(summary['today_transaction_count']),
@@ -117,6 +161,29 @@ class TransactionRepository {
       lastSyncedAt: _asDate(summary['last_synced_at']),
       lastSearchQuery: syncState?['search_query'] as String?,
     );
+  }
+
+  static const _transactionColumns =
+      'id,gmail_message_id,merchant_name,description,amount,currency,'
+      'category,transacted_at,source,email_subject,email_sender,email_snippet';
+
+  static BankTransaction _categorizedFromDatabase(Map<String, dynamic> row) =>
+      TransactionCategorizer.enrich(BankTransaction.fromDatabase(row));
+
+  Future<_SavingsLoad> _loadSavings() async {
+    try {
+      final accounts = await SavingsRepository(client: _client).loadAccounts();
+      return _SavingsLoad(accounts: accounts);
+    } catch (error) {
+      if (SavingsRepository.isMissingTables(error)) {
+        return const _SavingsLoad(setupNeeded: true);
+      }
+      return _SavingsLoad(
+        error: error is PostgrestException
+            ? error.message
+            : 'Could not load savings accounts.',
+      );
+    }
   }
 
   Future<void> saveGmailSync(GmailSyncResult result) async {
@@ -216,4 +283,16 @@ class TransactionRepository {
     if (value == null) return null;
     return DateTime.tryParse(value.toString());
   }
+}
+
+class _SavingsLoad {
+  const _SavingsLoad({
+    this.accounts = const [],
+    this.setupNeeded = false,
+    this.error,
+  });
+
+  final List<SavingsAccount> accounts;
+  final bool setupNeeded;
+  final String? error;
 }

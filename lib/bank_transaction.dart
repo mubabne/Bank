@@ -49,6 +49,23 @@ class BankTransaction {
 
   bool get isIncome => amount >= 0;
 
+  BankTransaction copyWith({String? title, String? category}) {
+    return BankTransaction(
+      gmailMessageId: gmailMessageId,
+      title: title ?? this.title,
+      category: category ?? this.category,
+      date: date,
+      amount: amount,
+      currency: currency,
+      databaseId: databaseId,
+      description: description,
+      emailSubject: emailSubject,
+      emailSender: emailSender,
+      emailSnippet: emailSnippet,
+      source: source,
+    );
+  }
+
   String get formattedAmount =>
       formatMoney(amount.abs(), currency: currency, sign: isIncome ? '+' : '-');
 

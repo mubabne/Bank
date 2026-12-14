@@ -1,3 +1,4 @@
+import '../bank_account.dart';
 import 'app_strings.dart';
 
 class AppStringsEn extends AppStrings {
@@ -139,6 +140,71 @@ class AppStringsEn extends AppStrings {
   String get noSpendingData => 'No spending data yet.';
   @override
   String get gmailImports => 'Gmail imports';
+  @override
+  String get bank => 'Bank';
+  @override
+  String bankName(BankPreset bank) => switch (bank) {
+    BankPreset.golomt => 'Golomt Bank',
+    BankPreset.khan => 'Khan Bank',
+    BankPreset.tdb => 'Trade and Development Bank',
+    BankPreset.xac => 'XacBank',
+    BankPreset.state => 'State Bank',
+    BankPreset.other => 'Other bank',
+  };
+  @override
+  String get bankAccount => 'Bank account';
+  @override
+  String get bankAccounts => 'Bank accounts';
+  @override
+  String get addBankAccount => 'Add bank account';
+  @override
+  String get editBankAccount => 'Edit bank account';
+  @override
+  String get bankAccountsEmpty =>
+      'Add the bank accounts you want Mailance to sync from Gmail.';
+  @override
+  String get bankAccountsSetupNeeded =>
+      'Bank accounts will be available after the database update.';
+  @override
+  String get golomtSetupHelp =>
+      'Golomt’s alert email is filled in. Use the sender shown in Gmail if your alerts come from a different address.';
+  @override
+  String get otherBankSetupHelp =>
+      'Open a transaction alert in Gmail and copy the sender’s full email address. Mailance can read MNT alerts with a labeled transaction amount and a clear income or expense indicator.';
+  @override
+  String get bankAccountNickname => 'Account nickname';
+  @override
+  String get bankAccountNicknameHint => 'Everyday spending';
+  @override
+  String get alertSender => 'Bank alert email address';
+  @override
+  String get enterAlertSender => 'Enter the sender’s email address.';
+  @override
+  String get bankAccountSuffix => 'Last 4 digits (optional)';
+  @override
+  String get bankAccountSuffixHelp =>
+      'Use the account digits shown in the alert. Leave blank only if this sender sends alerts for one account.';
+  @override
+  String get enterBankSuffix => 'Enter exactly four digits.';
+  @override
+  String get sharedBankSenderNeedsSuffix =>
+      'Add the last four digits when accounts share a sender.';
+  @override
+  String get updateExistingBankSuffix =>
+      'Add the last four digits to your existing account with this sender first.';
+  @override
+  String get duplicateBankAccount =>
+      'Choose a different nickname or email and last-four match.';
+  @override
+  String get bankSyncEnabled => 'Include in Gmail sync';
+  @override
+  String get bankSyncPaused => 'Sync paused';
+  @override
+  String get noBankBalance => 'No balance found yet';
+  @override
+  String get enableBankSyncFirst => 'Enable Gmail sync for a bank account first.';
+  @override
+  String get savingBankAccount => 'Saving…';
   @override
   String get notConnected => 'Not connected';
   @override

@@ -7,6 +7,8 @@ class BankTransaction {
     required this.amount,
     this.currency = 'MNT',
     this.databaseId,
+    this.accountId,
+    this.accountName,
     this.description,
     this.emailSubject,
     this.emailSender,
@@ -17,6 +19,9 @@ class BankTransaction {
   factory BankTransaction.fromDatabase(Map<String, dynamic> row) {
     return BankTransaction(
       databaseId: row['id'] as String?,
+      accountId: row['account_id'] as String?,
+      accountName:
+          (row['accounts'] as Map<String, dynamic>?)?['name'] as String?,
       gmailMessageId: row['gmail_message_id'] as String? ?? '',
       title:
           row['merchant_name'] as String? ??
@@ -35,6 +40,8 @@ class BankTransaction {
   }
 
   final String? databaseId;
+  final String? accountId;
+  final String? accountName;
   final String gmailMessageId;
   final String title;
   final String? description;
@@ -58,6 +65,8 @@ class BankTransaction {
       amount: amount,
       currency: currency,
       databaseId: databaseId,
+      accountId: accountId,
+      accountName: accountName,
       description: description,
       emailSubject: emailSubject,
       emailSender: emailSender,
@@ -69,13 +78,10 @@ class BankTransaction {
   String get formattedAmount =>
       formatMoney(amount.abs(), currency: currency, sign: isIncome ? '+' : '-');
 
-  Map<String, dynamic> toDatabase({
-    required String userId,
-    required String accountId,
-  }) {
+  Map<String, dynamic> toDatabase({required String userId, String? accountId}) {
     return {
       'user_id': userId,
-      'account_id': accountId,
+      'account_id': accountId ?? this.accountId,
       'gmail_message_id': gmailMessageId,
       'merchant_name': title,
       'description': description,

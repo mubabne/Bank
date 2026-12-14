@@ -1,5 +1,6 @@
 import 'package:flutter/widgets.dart';
 
+import '../bank_account.dart';
 import 'strings_en.dart';
 import 'strings_mn.dart';
 
@@ -11,8 +12,9 @@ abstract class AppStrings {
   static AppStrings of(BuildContext context) =>
       forLocale(Localizations.maybeLocaleOf(context));
 
-  static AppStrings forLocale(Locale? locale) =>
-      locale?.languageCode == 'mn' ? const AppStringsMn() : const AppStringsEn();
+  static AppStrings forLocale(Locale? locale) => locale?.languageCode == 'mn'
+      ? const AppStringsMn()
+      : const AppStringsEn();
 
   String categoryName(String key) => key;
 
@@ -95,6 +97,31 @@ abstract class AppStrings {
   String largestCategory(String name);
   String get noSpendingData;
   String get gmailImports;
+  String get bank;
+  String bankName(BankPreset bank);
+  String get bankAccount;
+  String get bankAccounts;
+  String get addBankAccount;
+  String get editBankAccount;
+  String get bankAccountsEmpty;
+  String get bankAccountsSetupNeeded;
+  String get golomtSetupHelp;
+  String get otherBankSetupHelp;
+  String get bankAccountNickname;
+  String get bankAccountNicknameHint;
+  String get alertSender;
+  String get enterAlertSender;
+  String get bankAccountSuffix;
+  String get bankAccountSuffixHelp;
+  String get enterBankSuffix;
+  String get sharedBankSenderNeedsSuffix;
+  String get updateExistingBankSuffix;
+  String get duplicateBankAccount;
+  String get bankSyncEnabled;
+  String get bankSyncPaused;
+  String get noBankBalance;
+  String get enableBankSyncFirst;
+  String get savingBankAccount;
   String get notConnected;
   String get currentBalance;
   String get transactionsImported;

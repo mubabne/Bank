@@ -1,5 +1,7 @@
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import 'bank_account.dart';
+import 'bank_account_repository.dart';
 import 'bank_transaction.dart';
 import 'categorizer.dart';
 import 'finance_insights.dart';
@@ -21,7 +23,9 @@ class DashboardSnapshot {
     this.currentBalance,
     this.balanceCurrency = 'MNT',
     this.lastSyncedAt,
-    this.lastSearchQuery,
+    this.bankAccounts = const [],
+    this.bankAccountsSetupNeeded = false,
+    this.bankAccountsLoadFailed = false,
     this.history = const [],
     this.savingsAccounts = const [],
     this.savingsSetupNeeded = false,
@@ -41,7 +45,9 @@ class DashboardSnapshot {
   final double monthIncome;
   final int monthIncomeCount;
   final DateTime? lastSyncedAt;
-  final String? lastSearchQuery;
+  final List<BankAccountConfig> bankAccounts;
+  final bool bankAccountsSetupNeeded;
+  final bool bankAccountsLoadFailed;
 
   final List<BankTransaction> history;
   final List<SavingsAccount> savingsAccounts;
@@ -80,6 +86,7 @@ class TransactionRepository {
       _client
           .from('transactions')
           .select(_transactionColumns)
+          .eq('user_id', user.id)
           .order('transacted_at', ascending: false)
           .limit(50),
       _client.rpc('get_dashboard_summary'),
@@ -92,7 +99,8 @@ class TransactionRepository {
           .limit(1000),
       _client
           .from('sync_state')
-          .select('search_query')
+          .select('last_sync_at')
+          .eq('user_id', user.id)
           .maybeSingle()
           .catchError((_) => null),
       _client
@@ -102,6 +110,7 @@ class TransactionRepository {
           .gt('amount', 0)
           .gte('transacted_at', monthStart.toUtc().toIso8601String()),
       _loadSavings(),
+      _loadBankAccounts(),
     ]);
 
     final incomeRows = (results[4] as List).cast<Map<String, dynamic>>();
@@ -119,13 +128,29 @@ class TransactionRepository {
     final historyRows = (results[2] as List).cast<Map<String, dynamic>>();
     final syncState = results[3] as Map<String, dynamic>?;
     final savings = results[5] as _SavingsLoad;
+    final bankAccounts = results[6] as _BankAccountsLoad;
     final summary = summaryRows.isEmpty
         ? const <String, dynamic>{}
         : summaryRows.first;
 
-    final currentBalance = summary['current_balance'] == null
-        ? null
-        : _asDouble(summary['current_balance']);
+    final configuredBalances = bankAccounts.accounts
+        .where((account) => account.syncEnabled)
+        .map((account) => account.currentBalance)
+        .whereType<double>();
+    final double? currentBalance;
+    if (bankAccounts.accounts.isNotEmpty) {
+      currentBalance = configuredBalances.isEmpty
+          ? null
+          : configuredBalances.fold<double>(
+              0,
+              (total, balance) => total + balance,
+            );
+    } else {
+      final legacyBalance = summary['current_balance'];
+      currentBalance = legacyBalance == null || bankAccounts.loadFailed
+          ? null
+          : _asDouble(legacyBalance);
+    }
     final history = historyRows.map(_categorizedFromDatabase).toList();
     final savingsTotal = savings.accounts.fold<double>(
       0,
@@ -158,14 +183,18 @@ class TransactionRepository {
       todayIncome: todayIncome,
       monthIncome: monthIncome,
       monthIncomeCount: incomeRows.length,
-      lastSyncedAt: _asDate(summary['last_synced_at']),
-      lastSearchQuery: syncState?['search_query'] as String?,
+      lastSyncedAt: _asDate(
+        syncState?['last_sync_at'] ?? summary['last_synced_at'],
+      ),
+      bankAccounts: bankAccounts.accounts,
+      bankAccountsSetupNeeded: bankAccounts.setupNeeded,
+      bankAccountsLoadFailed: bankAccounts.loadFailed,
     );
   }
 
   static const _transactionColumns =
-      'id,gmail_message_id,merchant_name,description,amount,currency,'
-      'category,transacted_at,source,email_subject,email_sender,email_snippet';
+      'id,account_id,gmail_message_id,merchant_name,description,amount,currency,'
+      'category,transacted_at,source,email_subject,email_sender,email_snippet,accounts(name)';
 
   static BankTransaction _categorizedFromDatabase(Map<String, dynamic> row) =>
       TransactionCategorizer.enrich(BankTransaction.fromDatabase(row));
@@ -186,86 +215,169 @@ class TransactionRepository {
     }
   }
 
-  Future<void> saveGmailSync(GmailSyncResult result) async {
-    final user = _requiredUser;
-    final now = DateTime.now().toUtc();
-    final gmailEmail = GmailService.instance.account?.email;
-
+  Future<_BankAccountsLoad> _loadBankAccounts() async {
     try {
-      await _client
-          .from('transactions')
-          .delete()
-          .eq('user_id', user.id)
-          .eq('source', 'gmail')
-          .or(
-            'email_sender.is.null,'
-            'email_sender.not.ilike.*${GmailService.bankSender}*',
-          );
+      return _BankAccountsLoad(
+        accounts: await BankAccountRepository(client: _client).loadAccounts(),
+      );
+    } catch (error) {
+      return BankAccountRepository.needsMigration(error)
+          ? const _BankAccountsLoad(setupNeeded: true)
+          : const _BankAccountsLoad(loadFailed: true);
+    }
+  }
 
-      final account = await _client
-          .from('accounts')
-          .upsert({
-            'user_id': user.id,
-            'name': 'Gmail imports',
-            'bank_name': gmailEmail,
-            'currency': result.balanceCurrency,
-            if (result.currentBalance != null || result.isFullScan)
-              'current_balance': result.currentBalance,
-            'last_synced_at': now.toIso8601String(),
-            'updated_at': now.toIso8601String(),
-          }, onConflict: 'user_id,name')
-          .select('id')
-          .single();
+  Future<GmailSyncResult?> syncGmail() async {
+    final user = _requiredUser;
+    final gmail = GmailService.instance;
+    List<BankAccountConfig> savedAccounts;
+    try {
+      savedAccounts = await BankAccountRepository(client: _client)
+          .loadAccounts();
+    } catch (error) {
+      if (!BankAccountRepository.needsMigration(error)) rethrow;
+      savedAccounts = const [];
+    }
+    final legacy = savedAccounts.isEmpty;
+    final accounts = legacy
+        ? [BankAccountConfig.legacy]
+        : savedAccounts.where((account) => account.syncEnabled).toList();
+    if (accounts.isEmpty) return null;
 
-      if (result.transactions.isNotEmpty) {
-        final accountId = account['id'] as String;
-        await _client
-            .from('transactions')
-            .upsert(
-              result.transactions
-                  .map(
-                    (transaction) => transaction.toDatabase(
-                      userId: user.id,
-                      accountId: accountId,
-                    ),
-                  )
-                  .toList(),
-              onConflict: 'user_id,gmail_message_id',
+    final gmailAccount = gmail.isConnected
+        ? gmail.account!
+        : await gmail.connect();
+    if (_client.auth.currentUser?.id != user.id) {
+      throw const AuthException('The signed-in user changed during sync.');
+    }
+    final syncState = await _client
+        .from('sync_state')
+        .select('last_sync_at,gmail_email,search_query')
+        .eq('user_id', user.id)
+        .maybeSingle();
+    final startedAt = DateTime.now().toUtc();
+    final cutoff = startedAt.subtract(const Duration(days: 90));
+    DateTime? previousScan;
+    if (syncState?['gmail_email'] == gmailAccount.email) {
+      if (legacy) {
+        final sender = BankAccountConfig.legacy.sender;
+        if ((syncState?['search_query'] as String?)?.startsWith(
+              'from:$sender ',
+            ) ??
+            false) {
+          previousScan = _asDate(syncState?['last_sync_at']);
+        }
+      } else if (accounts.every((account) => account.lastSyncedAt != null)) {
+        previousScan = accounts
+            .map((account) => account.lastSyncedAt!)
+            .reduce(
+              (earliest, date) => date.isBefore(earliest) ? date : earliest,
             );
       }
+    }
+    final after = previousScan?.subtract(const Duration(days: 1));
 
-      await _client.from('sync_state').upsert({
-        'user_id': user.id,
-        'gmail_email': gmailEmail,
-        'search_query': result.searchQuery,
-        'last_sync_at': now.toIso8601String(),
-        'sync_status': 'success',
-        'last_error': null,
-        'messages_scanned': result.messagesScanned,
-        'updated_at': now.toIso8601String(),
-      });
+    try {
+      final result = await gmail.syncBankTransactions(
+        accounts: accounts,
+        afterSeconds: after != null && after.isAfter(cutoff)
+            ? after.millisecondsSinceEpoch ~/ 1000
+            : null,
+      );
+      if (_client.auth.currentUser?.id != user.id ||
+          gmail.account != gmailAccount) {
+        throw const AuthException('The signed-in account changed during sync.');
+      }
+      if (legacy) {
+        await _saveLegacySync(user.id, gmailAccount.email, startedAt, result);
+      } else {
+        await _client.rpc(
+          'save_configured_gmail_sync',
+          params: {
+            'p_user_id': user.id,
+            'p_started_at': startedAt.toIso8601String(),
+            'p_gmail_email': gmailAccount.email,
+            'p_query': result.searchQuery,
+            'p_messages_scanned': result.messagesScanned,
+            'p_accounts': [
+              for (final account in accounts)
+                {
+                  'id': account.id,
+                  'revision': account.revision,
+                  'balance': result.balances[account.id]?.amount,
+                  'observed_at': result.balances[account.id]?.observedAt
+                      .toUtc()
+                      .toIso8601String(),
+                },
+            ],
+            'p_transactions': [
+              for (final transaction in result.transactions)
+                transaction.toDatabase(userId: user.id),
+            ],
+          },
+        );
+      }
+      return result;
     } catch (error) {
-      await _saveSyncError(user.id, gmailEmail, error);
+      if (_client.auth.currentUser?.id == user.id)
+        await _saveSyncError(user.id, error);
       rethrow;
     }
   }
 
-  Future<void> _saveSyncError(
+  Future<void> _saveLegacySync(
     String userId,
-    String? gmailEmail,
-    Object error,
+    String gmailEmail,
+    DateTime startedAt,
+    GmailSyncResult result,
   ) async {
+    final now = startedAt.toIso8601String();
+    final balance = result.balances[BankAccountConfig.legacy.id]?.amount;
+    final account = await _client
+        .from('accounts')
+        .upsert({
+          'user_id': userId,
+          'name': BankAccountConfig.legacy.name,
+          'bank_name': gmailEmail,
+          'currency': 'MNT',
+          if (balance != null) 'current_balance': balance,
+          'last_synced_at': now,
+          'updated_at': now,
+        }, onConflict: 'user_id,name')
+        .select('id')
+        .single();
+    final accountId = account['id'] as String;
+    if (result.transactions.isNotEmpty) {
+      await _client.from('transactions').upsert([
+        for (final transaction in result.transactions)
+          transaction.toDatabase(userId: userId, accountId: accountId),
+      ], onConflict: 'user_id,gmail_message_id');
+    }
+    await _client.from('sync_state').upsert({
+      'user_id': userId,
+      'gmail_email': gmailEmail,
+      'search_query': result.searchQuery,
+      'last_sync_at': now,
+      'sync_status': 'success',
+      'last_error': null,
+      'messages_scanned': result.messagesScanned,
+      'updated_at': now,
+    });
+  }
+
+  Future<void> _saveSyncError(String userId, Object error) async {
     try {
-      await _client.from('sync_state').upsert({
-        'user_id': userId,
-        'gmail_email': gmailEmail,
-        'sync_status': 'error',
-        'last_error': error.toString().substring(
-          0,
-          error.toString().length > 500 ? 500 : error.toString().length,
-        ),
-        'updated_at': DateTime.now().toUtc().toIso8601String(),
-      });
+      final message = error.toString();
+      await _client
+          .from('sync_state')
+          .update({
+            'sync_status': 'error',
+            'last_error': message.length > 500
+                ? message.substring(0, 500)
+                : message,
+            'updated_at': DateTime.now().toUtc().toIso8601String(),
+          })
+          .eq('user_id', userId);
     } catch (_) {}
   }
 
@@ -283,6 +395,18 @@ class TransactionRepository {
     if (value == null) return null;
     return DateTime.tryParse(value.toString());
   }
+}
+
+class _BankAccountsLoad {
+  const _BankAccountsLoad({
+    this.accounts = const [],
+    this.setupNeeded = false,
+    this.loadFailed = false,
+  });
+
+  final List<BankAccountConfig> accounts;
+  final bool setupNeeded;
+  final bool loadFailed;
 }
 
 class _SavingsLoad {

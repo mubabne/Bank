@@ -1,3 +1,4 @@
+import '../bank_account.dart';
 import 'app_strings.dart';
 
 class AppStringsMn extends AppStrings {
@@ -185,6 +186,71 @@ class AppStringsMn extends AppStrings {
   String get noSpendingData => 'Зарлагын мэдээлэл алга.';
   @override
   String get gmailImports => 'Gmail-ээс татсан гүйлгээ';
+  @override
+  String get bank => 'Банк';
+  @override
+  String bankName(BankPreset bank) => switch (bank) {
+    BankPreset.golomt => 'Голомт банк',
+    BankPreset.khan => 'ХААН Банк',
+    BankPreset.tdb => 'Худалдаа хөгжлийн банк',
+    BankPreset.xac => 'ХасБанк',
+    BankPreset.state => 'Төрийн банк',
+    BankPreset.other => 'Бусад банк',
+  };
+  @override
+  String get bankAccount => 'Банкны данс';
+  @override
+  String get bankAccounts => 'Банкны дансууд';
+  @override
+  String get addBankAccount => 'Данс нэмэх';
+  @override
+  String get editBankAccount => 'Данс засах';
+  @override
+  String get bankAccountsEmpty =>
+      'Gmail-ээс гүйлгээний мэдээлэл татах банкны дансуудаа нэмээрэй.';
+  @override
+  String get bankAccountsSetupNeeded =>
+      'Өгөгдлийн сан шинэчлэгдсэний дараа банкны данс нэмэх боломжтой.';
+  @override
+  String get golomtSetupHelp =>
+      'Голомт банкны мэдэгдлийн хаягийг бөглөсөн. Мэдэгдэл өөр хаягаас ирдэг бол Gmail-д харагдах илгээгчийн хаягийг оруулна уу.';
+  @override
+  String get otherBankSetupHelp =>
+      'Gmail-д гүйлгээний мэдэгдлээ нээгээд илгээгчийн имэйл хаягийг хуулна уу. Гүйлгээний дүн болон орлого, зарлагын төрөл нь тодорхой төгрөгийн мэдэгдлийг уншина.';
+  @override
+  String get bankAccountNickname => 'Дансны нэр';
+  @override
+  String get bankAccountNicknameHint => 'Өдөр тутмын хэрэглээ';
+  @override
+  String get alertSender => 'Мэдэгдэл илгээгчийн имэйл';
+  @override
+  String get enterAlertSender => 'Илгээгчийн имэйл хаягийг оруулна уу.';
+  @override
+  String get bankAccountSuffix => 'Сүүлийн 4 орон (заавал биш)';
+  @override
+  String get bankAccountSuffixHelp =>
+      'Мэдэгдэлд харагдах дансны дугаарын сүүлийн 4 орныг оруулна уу. Энэ хаягаас зөвхөн нэг дансны мэдэгдэл ирдэг бол хоосон үлдээж болно.';
+  @override
+  String get enterBankSuffix => 'Яг дөрвөн цифр оруулна уу.';
+  @override
+  String get sharedBankSenderNeedsSuffix =>
+      'Мэдэгдэл ижил хаягаас ирдэг данс бүрийн сүүлийн 4 орон шаардлагатай.';
+  @override
+  String get updateExistingBankSuffix =>
+      'Энэ хаягийг ашигладаг өмнөх дансныхаа сүүлийн 4 орныг эхлээд оруулна уу.';
+  @override
+  String get duplicateBankAccount =>
+      'Дансны нэр эсвэл илгээгчийн хаяг, сүүлийн 4 орны хослол давхцаж байна.';
+  @override
+  String get bankSyncEnabled => 'Gmail-ээс мэдээлэл татах';
+  @override
+  String get bankSyncPaused => 'Мэдээлэл татахыг түр зогсоосон';
+  @override
+  String get noBankBalance => 'Үлдэгдэл хараахан олдоогүй';
+  @override
+  String get enableBankSyncFirst => 'Эхлээд нэг банкны дансны мэдээлэл татахыг идэвхжүүлнэ үү.';
+  @override
+  String get savingBankAccount => 'Хадгалж байна…';
   @override
   String get notConnected => 'Холбогдоогүй';
   @override

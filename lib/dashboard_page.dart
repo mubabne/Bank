@@ -1,8 +1,11 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import 'bank_account.dart';
+import 'bank_account_repository.dart';
 import 'bank_transaction.dart';
 import 'finance_insights.dart';
 import 'gmail_service.dart';
@@ -15,6 +18,7 @@ import 'savings_repository.dart';
 import 'theme.dart';
 import 'transaction_repository.dart';
 
+part 'dashboard/bank_account_views.dart';
 part 'dashboard/category_pages.dart';
 part 'dashboard/health_view.dart';
 part 'dashboard/savings_views.dart';
@@ -66,21 +70,14 @@ class _DashboardPageState extends State<DashboardPage> {
     if (_syncing) return;
     setState(() => _syncing = true);
     try {
-      if (!GmailService.instance.isConnected) {
-        await GmailService.instance.connect();
+      final result = await _repository.syncGmail();
+      if (!mounted) return;
+      if (result == null) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(AppStrings.of(context).enableBankSyncFirst)),
+        );
+        return;
       }
-
-      final lastSync = _snapshot?.lastSyncedAt;
-      final usedBankQuery =
-          _snapshot?.lastSearchQuery?.contains(GmailService.bankSender) ??
-          false;
-      final overlapSeconds = lastSync == null || !usedBankQuery
-          ? null
-          : lastSync.toUtc().millisecondsSinceEpoch ~/ 1000 - 86400;
-      final result = await GmailService.instance.syncBankTransactions(
-        query: GmailService.bankQuery(afterSeconds: overlapSeconds),
-      );
-      await _repository.saveGmailSync(result);
       final refreshed = await _repository.loadDashboard();
       if (!mounted) return;
       setState(() => _snapshot = refreshed);
@@ -245,6 +242,7 @@ class _DashboardPageState extends State<DashboardPage> {
         _AccountsPage(
           snapshot: snapshot,
           onSync: _syncing ? null : _syncInbox,
+          syncing: _syncing,
           onSavingsChanged: _loadDashboard,
         ),
       ],
@@ -595,11 +593,13 @@ class _AccountsPage extends StatelessWidget {
   const _AccountsPage({
     required this.snapshot,
     required this.onSync,
+    required this.syncing,
     required this.onSavingsChanged,
   });
 
   final DashboardSnapshot snapshot;
   final VoidCallback? onSync;
+  final bool syncing;
   final Future<void> Function() onSavingsChanged;
 
   @override
@@ -609,6 +609,12 @@ class _AccountsPage extends StatelessWidget {
     final userEmail = Supabase.instance.client.auth.currentUser?.email;
     return Column(
       children: [
+        _BankAccountsSection(
+          snapshot: snapshot,
+          syncing: syncing,
+          onChanged: onSavingsChanged,
+        ),
+        const SizedBox(height: 18),
         _CardShell(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -1971,6 +1977,13 @@ class _TransactionDetailPage extends StatelessWidget {
                           label: s.type,
                           value: transaction.isIncome ? s.income : s.expense,
                         ),
+                        if (transaction.accountName case final name?)
+                          _DetailRow(
+                            label: s.bankAccount,
+                            value: name == BankAccountConfig.legacy.name
+                                ? s.gmailImports
+                                : name,
+                          ),
                         _DetailRow(
                           label: s.source,
                           value: transaction.source.toUpperCase(),

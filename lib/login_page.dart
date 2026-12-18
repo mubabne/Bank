@@ -2,9 +2,9 @@ import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'dashboard_page.dart';
-import 'l10n/app_strings.dart';
-import 'l10n/language_controller.dart';
-import 'l10n/language_switcher.dart';
+import 'server/app_strings.dart';
+import 'server/language_controller.dart';
+import 'server/language_switcher.dart';
 import 'theme.dart';
 
 class LoginPage extends StatefulWidget {
@@ -242,11 +242,7 @@ class _LoginForm extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         const Row(
-          children: [
-            _BrandMark(),
-            Spacer(),
-            LanguageSwitcher(compact: true),
-          ],
+          children: [_BrandMark(), Spacer(), LanguageSwitcher(compact: true)],
         ),
 
         const SizedBox(height: 46),

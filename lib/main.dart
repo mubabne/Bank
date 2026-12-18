@@ -3,8 +3,8 @@ import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'dashboard_page.dart';
-import 'l10n/app_strings.dart';
-import 'l10n/language_controller.dart';
+import 'server/app_strings.dart';
+import 'server/language_controller.dart';
 import 'login_page.dart';
 import 'theme.dart';
 

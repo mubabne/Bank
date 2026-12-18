@@ -6,9 +6,9 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import 'bank_transaction.dart';
 import 'finance_insights.dart';
 import 'gmail_service.dart';
-import 'l10n/app_strings.dart';
-import 'l10n/language_controller.dart';
-import 'l10n/language_switcher.dart';
+import 'server/app_strings.dart';
+import 'server/language_controller.dart';
+import 'server/language_switcher.dart';
 import 'login_page.dart';
 import 'savings_account.dart';
 import 'savings_repository.dart';
@@ -56,7 +56,9 @@ class _DashboardPageState extends State<DashboardPage> {
     } catch (error, stack) {
       debugPrint('loadDashboard failed: $error\n$stack');
       if (!mounted) return;
-      setState(() => _loadError = _friendlyError(error, AppStrings.of(context)));
+      setState(
+        () => _loadError = _friendlyError(error, AppStrings.of(context)),
+      );
     } finally {
       if (mounted) setState(() => _loading = false);
     }
@@ -198,17 +200,16 @@ class _DashboardPageState extends State<DashboardPage> {
       syncing: _syncing,
       onSync: _syncInbox,
       onLogout: () => unawaited(_logout()),
-      greetingName:
-          Supabase
-              .instance
-              .client
-              .auth
-              .currentUser
-              ?.userMetadata?['display_name']
-              ?.toString()
-              .trim()
-              .split(' ')
-              .first,
+      greetingName: Supabase
+          .instance
+          .client
+          .auth
+          .currentUser
+          ?.userMetadata?['display_name']
+          ?.toString()
+          .trim()
+          .split(' ')
+          .first,
       gmailEmail: GmailService.instance.account?.email,
     );
 
@@ -673,9 +674,7 @@ class _AccountsPage extends StatelessWidget {
                 child: FilledButton.icon(
                   onPressed: onSync,
                   icon: const Icon(Icons.sync_rounded),
-                  label: Text(
-                    gmailEmail == null ? s.connectGmail : s.syncNow,
-                  ),
+                  label: Text(gmailEmail == null ? s.connectGmail : s.syncNow),
                 ),
               ),
             ],

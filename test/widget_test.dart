@@ -1,5 +1,5 @@
 import 'package:bank_app/bank_transaction.dart';
-import 'package:bank_app/l10n/app_strings.dart';
+import 'package:bank_app/server/app_strings.dart';
 import 'package:bank_app/login_page.dart';
 import 'package:bank_app/theme.dart';
 import 'package:flutter/material.dart';

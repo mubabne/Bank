@@ -319,8 +319,9 @@ class TransactionRepository {
       }
       return result;
     } catch (error) {
-      if (_client.auth.currentUser?.id == user.id)
+      if (_client.auth.currentUser?.id == user.id) {
         await _saveSyncError(user.id, error);
+      }
       rethrow;
     }
   }
@@ -340,7 +341,7 @@ class TransactionRepository {
           'name': BankAccountConfig.legacy.name,
           'bank_name': gmailEmail,
           'currency': 'MNT',
-          if (balance != null) 'current_balance': balance,
+          'current_balance': ?balance,
           'last_synced_at': now,
           'updated_at': now,
         }, onConflict: 'user_id,name')

@@ -172,8 +172,9 @@ class _BankAccountEditorState extends State<_BankAccountEditor> {
     if (shared.any((account) => account.accountSuffix == null)) {
       return s.updateExistingBankSuffix;
     }
-    if (shared.isNotEmpty && suffix.isEmpty)
+    if (shared.isNotEmpty && suffix.isEmpty) {
       return s.sharedBankSenderNeedsSuffix;
+    }
     if (shared.any((account) => account.accountSuffix == suffix)) {
       return s.duplicateBankAccount;
     }

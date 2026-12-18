@@ -401,10 +401,10 @@ abstract final class TransactionCategorizer {
     ),
   ];
 
-  static final List<String> expenseCategories = [
+  static final List<String> expenseCategories = <String>{
     for (final rule in rules) rule.category,
     other,
-  ].toSet().toList(growable: false);
+  }.toList(growable: false);
 
   static String categorize({
     required bool isIncome,

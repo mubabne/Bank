@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 import 'package:google_sign_in/google_sign_in.dart';
 import 'package:googleapis/gmail/v1.dart';
 
+import 'bank_account.dart';
 import 'bank_transaction.dart';
 import 'categorizer.dart';
 
@@ -12,8 +13,7 @@ const gmailReadonlyScope = 'https://www.googleapis.com/auth/gmail.readonly';
 
 const googleOAuthWebClientId = String.fromEnvironment(
   'GOOGLE_WEB_CLIENT_ID',
-  defaultValue:
-      '1034954657947-rto256igsjd879sd027vac1438u6m211.apps.googleusercontent.com',
+  defaultValue: '1034954657947-rto256igsjd879sd027vac1438u6m211.apps.googleusercontent.com',
 );
 
 class GmailSyncResult {
@@ -21,17 +21,13 @@ class GmailSyncResult {
     required this.transactions,
     required this.messagesScanned,
     required this.searchQuery,
-    this.currentBalance,
-    this.balanceCurrency = 'MNT',
+    required this.balances,
   });
 
   final List<BankTransaction> transactions;
   final int messagesScanned;
   final String searchQuery;
-  final double? currentBalance;
-  final String balanceCurrency;
-
-  bool get isFullScan => searchQuery.contains('newer_than:');
+  final Map<String, BankAlertBalance> balances;
 }
 
 class GmailService {
@@ -82,14 +78,22 @@ class GmailService {
     if (shouldDisconnect) await _signIn.disconnect();
   }
 
-  static const bankSender = 'alert@golomtbank.com';
+  static String bankQuery(
+    Iterable<BankAccountConfig> accounts, {
+    int? afterSeconds,
+  }) {
+    final senders = accounts.map((account) => 'from:${account.sender}').toSet();
+    final from = senders.length == 1
+        ? senders.single
+        : '{${senders.join(' ')}}';
+    return '$from ${afterSeconds == null ? 'newer_than:90d' : 'after:$afterSeconds'}';
+  }
 
-  static String bankQuery({int? afterSeconds}) => afterSeconds == null
-      ? 'from:$bankSender newer_than:90d'
-      : 'from:$bankSender after:$afterSeconds';
-
-  Future<GmailSyncResult> syncBankTransactions({String? query}) async {
-    query ??= bankQuery();
+  Future<GmailSyncResult> syncBankTransactions({
+    required List<BankAccountConfig> accounts,
+    int? afterSeconds,
+  }) async {
+    final query = bankQuery(accounts, afterSeconds: afterSeconds);
     final api = _gmailApi;
     if (api == null) {
       throw const GmailSetupException(
@@ -97,66 +101,61 @@ class GmailService {
       );
     }
 
-    final messageRefs = <Message>[];
+    final seen = <String>{};
+    final transactions = <BankTransaction>[];
+    final balances = <String, BankAlertBalance>{};
     String? pageToken;
     do {
       final response = await _withRateLimitRetry(
         () => api.users.messages.list(
           'me',
           q: query,
-          maxResults: _maxMessages,
+          maxResults: 500,
           pageToken: pageToken,
         ),
       );
-      messageRefs.addAll(response.messages ?? const <Message>[]);
       pageToken = response.nextPageToken;
-    } while (pageToken != null && messageRefs.length < _maxMessages);
-    final parsedMessages = <_ParsedBankMessage>[];
-
-    for (var start = 0; start < messageRefs.length; start += _fetchBatchSize) {
-      final end = (start + _fetchBatchSize).clamp(0, messageRefs.length);
-      final batch = messageRefs.sublist(start, end);
-      final parsedBatch = await Future.wait(
-        batch.map((messageRef) async {
-          final id = messageRef.id;
-          if (id == null) {
-            return _ParsedBankMessage(
-              observedAt: DateTime.fromMillisecondsSinceEpoch(0),
+      final ids = (response.messages ?? const <Message>[])
+          .map((message) => message.id)
+          .whereType<String>()
+          .where(seen.add)
+          .toList();
+      for (var start = 0; start < ids.length; start += _fetchBatchSize) {
+        final end = (start + _fetchBatchSize).clamp(0, ids.length);
+        final parsedBatch = await Future.wait(
+          ids.sublist(start, end).map((id) async {
+            final message = await _withRateLimitRetry(
+              () => api.users.messages.get('me', id, format: 'full'),
             );
+            return parseBankAlert(message, accounts);
+          }),
+        );
+        for (final alert in parsedBatch.whereType<BankAlert>()) {
+          final transaction = alert.transaction;
+          if (transaction != null) transactions.add(transaction);
+          final balance = alert.balance;
+          if (balance != null &&
+              (balances[alert.accountId]?.observedAt.isBefore(
+                    balance.observedAt,
+                  ) ??
+                  true)) {
+            balances[alert.accountId] = balance;
           }
-          final message = await _withRateLimitRetry(
-            () => api.users.messages.get('me', id, format: 'full'),
-          );
-          return _parseMessage(message);
-        }),
-      );
-      parsedMessages.addAll(parsedBatch);
-      if (end < messageRefs.length) {
-        await Future<void>.delayed(_batchPause);
+        }
+        if (end < ids.length || pageToken != null) {
+          await Future<void>.delayed(_batchPause);
+        }
       }
-    }
-
-    final transactions =
-        parsedMessages
-            .map((parsed) => parsed.transaction)
-            .whereType<BankTransaction>()
-            .toList()
-          ..sort((a, b) => b.date.compareTo(a.date));
-    final balances =
-        parsedMessages.where((parsed) => parsed.balance != null).toList()
-          ..sort((a, b) => b.observedAt.compareTo(a.observedAt));
-    final latestBalance = balances.isEmpty ? null : balances.first;
+    } while (pageToken != null);
 
     return GmailSyncResult(
       transactions: transactions,
-      messagesScanned: messageRefs.length,
+      messagesScanned: seen.length,
       searchQuery: query,
-      currentBalance: latestBalance?.balance,
-      balanceCurrency: 'MNT',
+      balances: balances,
     );
   }
 
-  static const _maxMessages = 500;
   static const _fetchBatchSize = 5;
   static const _batchPause = Duration(milliseconds: 250);
   static const _maxRetries = 4;
@@ -191,27 +190,45 @@ class GmailService {
     _initialized = true;
   }
 
-  _ParsedBankMessage _parseMessage(Message message) {
+  static BankAlert? parseBankAlert(
+    Message message,
+    List<BankAccountConfig> accounts,
+  ) {
+    final id = message.id;
+    final timestamp = int.tryParse(message.internalDate ?? '');
+    if (id == null || timestamp == null) return null;
+    final date = DateTime.fromMillisecondsSinceEpoch(timestamp);
     final subject = _header(message, 'Subject');
     final sender = _header(message, 'From');
-    final body = _messageText(message.payload);
+    final address = (_fromAddress.firstMatch(sender)?.group(1) ?? sender)
+        .trim()
+        .toLowerCase();
+    final candidates = accounts
+        .where((account) => account.sender == address)
+        .toList();
+    if (candidates.isEmpty) return null;
     final snippet = message.snippet ?? '';
-    final searchable = '$subject\n$sender\n$body\n$snippet'
+    final body = _messageText(message.payload);
+    final searchable = '$subject\n${body.isEmpty ? snippet : body}'
         .replaceAll('&nbsp;', ' ')
         .replaceAll('&amp;', '&');
-    final timestamp = int.tryParse(message.internalDate ?? '');
-    final date = timestamp == null
-        ? DateTime.now()
-        : DateTime.fromMillisecondsSinceEpoch(timestamp);
-    if (!sender.toLowerCase().contains(bankSender)) {
-      return _ParsedBankMessage(observedAt: date);
-    }
-
-    final balance = _findBalance(searchable);
-    final parsed = _findGolomtTransaction(searchable);
-
+    final account = _matchAccount(candidates, searchable);
+    if (account == null) return null;
+    final isGolomt = account.bank == BankPreset.golomt;
+    final golomtText = '$searchable\n$snippet';
+    final parsed = isGolomt
+        ? _findGolomtTransaction(golomtText)
+        : _findLabeledTransaction(searchable);
+    final balance = isGolomt || parsed != null
+        ? _findBalance(isGolomt ? golomtText : searchable)
+        : null;
+    final observedBalance = balance == null
+        ? null
+        : BankAlertBalance(balance, date);
     if (parsed == null) {
-      return _ParsedBankMessage(balance: balance, observedAt: date);
+      return observedBalance == null
+          ? null
+          : BankAlert(account.id, balance: observedBalance);
     }
 
     final income = parsed.$2;
@@ -219,10 +236,13 @@ class GmailService {
         TransactionCategorizer.descriptionFromEmail(snippet) ??
         _findDescription(searchable);
     final transaction = BankTransaction(
-      gmailMessageId: message.id ?? '${date.microsecondsSinceEpoch}',
+      accountId: account.id,
+      gmailMessageId: id,
       title:
           bankDescription ??
-          (subject.isEmpty ? 'Golomt Bank' : subject.trim()),
+          (subject.isEmpty
+              ? (isGolomt ? 'Golomt Bank' : account.name)
+              : subject.trim()),
       description: _cleanSender(sender),
       category: TransactionCategorizer.categorize(
         isIncome: income,
@@ -237,11 +257,45 @@ class GmailService {
       emailSnippet: snippet.isEmpty ? null : snippet,
     );
 
-    return _ParsedBankMessage(
+    return BankAlert(
+      account.id,
       transaction: transaction,
-      balance: balance,
-      observedAt: date,
+      balance: observedBalance,
     );
+  }
+
+  static BankAccountConfig? _matchAccount(
+    List<BankAccountConfig> candidates,
+    String text,
+  ) {
+    if (candidates.length == 1 && candidates.single.accountSuffix == null) {
+      return candidates.single;
+    }
+    final suffixes = <String>{};
+    for (final match in _accountNumber.allMatches(text)) {
+      final digits = match.group(1)!.replaceAll(RegExp(r'[^0-9]'), '');
+      if (digits.length >= 4) suffixes.add(digits.substring(digits.length - 4));
+    }
+    if (suffixes.length != 1) return null;
+    final matches = candidates.where(
+      (account) => account.accountSuffix == suffixes.single,
+    );
+    return matches.length == 1 ? matches.single : null;
+  }
+
+  static (double, bool)? _findLabeledTransaction(String text) {
+    final matches = _labeledAmount.allMatches(text).toList();
+    if (matches.length != 1) return null;
+    final match = matches.single;
+    final currency = (match.group(5) ?? match.group(2))?.toUpperCase();
+    if (currency != null && currency != 'MNT' && currency != '₮') return null;
+    if (match.group(1) != null && match.group(3) != null) return null;
+    final sign = match.group(1) ?? match.group(3);
+    final credit = _credit.hasMatch(text) || sign == '+';
+    final debit = _debit.hasMatch(text) || sign == '-';
+    final amount = _parseMoney(match.group(4));
+    if (credit == debit || amount == null || amount == 0) return null;
+    return (amount, credit);
   }
 
   static (double, bool)? _findGolomtTransaction(String text) {
@@ -289,6 +343,18 @@ class GmailService {
 
   static String _messageText(MessagePart? part) {
     if (part == null) return '';
+    if (part.filename?.isNotEmpty ?? false) return '';
+    final parts = part.parts ?? const <MessagePart>[];
+    if (part.mimeType == 'multipart/alternative') {
+      for (final mimeType in ['text/plain', 'text/html']) {
+        for (final alternative in parts.where(
+          (child) => child.mimeType == mimeType,
+        )) {
+          final text = _messageText(alternative);
+          if (text.trim().isNotEmpty) return text;
+        }
+      }
+    }
     final data = part.body?.data;
     if (data != null && data.isNotEmpty) {
       try {
@@ -298,12 +364,20 @@ class GmailService {
           allowMalformed: true,
         );
         if (part.mimeType == 'text/html') {
-          return decoded.replaceAll(RegExp('<[^>]*>'), ' ');
+          return decoded
+              .replaceAll(
+                RegExp(
+                  r'<(?:br\b[^>]*|/(?:p|div|tr|li))>',
+                  caseSensitive: false,
+                ),
+                '\n',
+              )
+              .replaceAll(RegExp('<[^>]*>'), ' ');
         }
         return decoded;
       } on FormatException catch (_) {}
     }
-    return (part.parts ?? const <MessagePart>[])
+    return parts
         .map(_messageText)
         .where((value) => value.isNotEmpty)
         .join('\n');
@@ -342,6 +416,23 @@ class GmailService {
     r'transaction\s+amount[^0-9+\-\n]{0,20}([+-])?\s*([0-9][0-9,]*(?:\.[0-9]{1,2})?)',
     caseSensitive: false,
   );
+  static final _fromAddress = RegExp(r'<([^<>]+)>\s*$');
+  static final _accountNumber = RegExp(
+    r'(?:(?:^|[\n;|])[ \t]*|\byour[ \t]+)(?:account(?:[ \t]+(?:number|no\.?))?|данс(?:ны[ \t]+дугаар)?)[ \t]*[:#]?[ \t]*([*•xX0-9]+(?:[ \t-]+[*•xX0-9]+)*)(?![A-Za-z0-9*•])',
+    caseSensitive: false,
+  );
+  static final _labeledAmount = RegExp(
+    r'(?:^|[\n;|])[ \t]*(?:transaction[ \t]+amount|гүйлгээний[ \t]+дүн)[ \t]*:[ \t]*([+-])?[ \t]*(₮|[A-Z]{3})?[ \t]*([+-])?[ \t]*([0-9][0-9,]*(?:\.[0-9]{1,2})?)(?![0-9.,])[ \t]*(₮|[A-Z]{3}\b)?',
+    caseSensitive: false,
+  );
+  static final _credit = RegExp(
+    r'\b(?:has been credited|type\s*:\s*(?:credit|income))\b|төрөл\s*:\s*орлого',
+    caseSensitive: false,
+  );
+  static final _debit = RegExp(
+    r'\b(?:has been debited|type\s*:\s*(?:debit|expense))\b|төрөл\s*:\s*зарлага',
+    caseSensitive: false,
+  );
   static final _balancePattern = RegExp(
     r'(?:available\s+balance|current\s+balance|balance|үлдэгдэл)[^0-9+\-\n]{0,20}([+-]?[0-9][0-9,]*(?:\.[0-9]{1,2})?)',
     caseSensitive: false,
@@ -361,14 +452,17 @@ class GmailSetupException implements Exception {
   String toString() => message;
 }
 
-class _ParsedBankMessage {
-  const _ParsedBankMessage({
-    this.transaction,
-    this.balance,
-    required this.observedAt,
-  });
+class BankAlert {
+  const BankAlert(this.accountId, {this.transaction, this.balance});
 
+  final String accountId;
   final BankTransaction? transaction;
-  final double? balance;
+  final BankAlertBalance? balance;
+}
+
+class BankAlertBalance {
+  const BankAlertBalance(this.amount, this.observedAt);
+
+  final double amount;
   final DateTime observedAt;
 }
